@@ -8,6 +8,8 @@ import {
   Router,
   Server,
 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { fetchMonitoring } from '../services/api'
 import {
   Area,
   AreaChart,
@@ -19,112 +21,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-
-const connectivityTrend = [
-  { time: '00:00', online: 42 },
-  { time: '04:00', online: 40 },
-  { time: '08:00', online: 44 },
-  { time: '12:00', online: 45 },
-  { time: '16:00', online: 44 },
-  { time: '20:00', online: 43 },
-  { time: '23:00', online: 44 },
-]
-
-const ingestionTrend = [
-  { time: '00:00', events: 5200 },
-  { time: '04:00', events: 4900 },
-  { time: '08:00', events: 7100 },
-  { time: '12:00', events: 8800 },
-  { time: '16:00', events: 9300 },
-  { time: '20:00', events: 7800 },
-  { time: '23:00', events: 6400 },
-]
-
-const healthPanels = [
-  {
-    title: 'Device Connectivity Status',
-    icon: Link2,
-    status: 'Healthy',
-    uptime: '99.94%',
-    primaryMetric: '44 / 48 devices online',
-    secondaryMetric: '2 intermittent, 2 offline',
-  },
-  {
-    title: 'Event Ingestion Health',
-    icon: HeartPulse,
-    status: 'Stable',
-    uptime: '99.88%',
-    primaryMetric: '8,420 events/min average',
-    secondaryMetric: 'Queue depth: 0.8%',
-  },
-  {
-    title: 'Elasticsearch Indexing Status',
-    icon: Database,
-    status: 'Healthy',
-    uptime: '99.96%',
-    primaryMetric: 'Index latency: 142 ms',
-    secondaryMetric: '12 shards active',
-  },
-  {
-    title: 'Kibana Sync/Availability Status',
-    icon: Server,
-    status: 'Operational',
-    uptime: '99.91%',
-    primaryMetric: 'Dashboard sync: every 30 sec',
-    secondaryMetric: 'Refresh delay: 1.2 sec',
-  },
-  {
-    title: 'Gateway Health',
-    icon: Router,
-    status: 'Warning',
-    uptime: '99.31%',
-    primaryMetric: 'CPU burst up to 76%',
-    secondaryMetric: 'Memory steady at 61%',
-  },
-  {
-    title: 'Camera Stream Health',
-    icon: Camera,
-    status: 'Stable',
-    uptime: '99.42%',
-    primaryMetric: '6 / 7 streams healthy',
-    secondaryMetric: '1 stream low-light jitter',
-  },
-  {
-    title: 'Notification Delivery Status',
-    icon: BellRing,
-    status: 'Healthy',
-    uptime: '99.98%',
-    primaryMetric: 'Push delivery: 98.7%',
-    secondaryMetric: 'Email fallback active',
-  },
-]
-
-const operationalIncidents = [
-  {
-    time: '13:51',
-    incident: 'Garage Door Sensor heartbeat timeout',
-    impact: 'Device reported offline for 3 min',
-    state: 'Resolved',
-  },
-  {
-    time: '12:08',
-    incident: 'Elasticsearch ingestion delay burst',
-    impact: 'Indexing latency peaked at 680 ms',
-    state: 'Mitigated',
-  },
-  {
-    time: '09:33',
-    incident: 'Backyard camera stream frame jitter',
-    impact: 'Reduced FPS under low-bandwidth condition',
-    state: 'Monitoring',
-  },
-  {
-    time: '07:14',
-    incident: 'Gateway auth service restart',
-    impact: 'One-minute control-plane recovery window',
-    state: 'Resolved',
-  },
-]
 
 function getStatusBadgeClasses(status) {
   if (status === 'Healthy' || status === 'Operational' || status === 'Stable') {
@@ -184,29 +80,108 @@ function PanelCard({ panel }) {
 }
 
 function MonitoringPage() {
+  const [monitoring, setMonitoring] = useState({
+    summaryCards: [],
+    connectivityTrend: [],
+    ingestionTrend: [],
+    healthPanels: [],
+    operationalIncidents: [],
+  })
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  function normalizeMonitoring(data) {
+    const iconMap = {
+      Link2,
+      HeartPulse,
+      Database,
+      Server,
+      Router,
+      Camera,
+      BellRing,
+    }
+
+    return {
+      summaryCards: data.summary_cards || [],
+      connectivityTrend: data.connectivity_trend || [],
+      ingestionTrend: data.ingestion_trend || [],
+      healthPanels: (data.health_panels || []).map((panel) => ({
+        title: panel.title,
+        icon: iconMap[panel.icon] || Gauge,
+        status: panel.status,
+        uptime: panel.uptime,
+        primaryMetric: panel.primary_metric,
+        secondaryMetric: panel.secondary_metric,
+      })),
+      operationalIncidents: data.operational_incidents || [],
+    }
+  }
+
+  const loadMonitoring = async () => {
+    setIsLoading(true)
+    setError('')
+
+    try {
+      const payload = await fetchMonitoring()
+      setMonitoring(normalizeMonitoring(payload))
+    } catch (_err) {
+      setError('Unable to load monitoring data. Please try again.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadMonitoring()
+  }, [])
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <div className="space-y-4 text-center">
+          <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-slate-700 border-t-violet-500" />
+          <p className="text-slate-400">Loading monitoring data...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-6">
+        <p className="text-sm text-red-200">{error}</p>
+        <button
+          type="button"
+          onClick={loadMonitoring}
+          className="mt-4 rounded-lg border border-red-500/50 bg-red-500/10 px-4 py-2 text-sm text-red-200 transition hover:bg-red-500/20"
+        >
+          Retry
+        </button>
+      </div>
+    )
+  }
+
+  const {
+    summaryCards,
+    connectivityTrend,
+    ingestionTrend,
+    healthPanels,
+    operationalIncidents,
+  } = monitoring
+
   return (
     <div className="space-y-6">
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <article className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-[0_10px_30px_rgba(15,23,42,0.35)]">
-          <p className="text-xs uppercase tracking-[0.18em] text-slate-400">Platform Uptime</p>
-          <p className="mt-2 text-2xl font-semibold text-slate-100">99.92%</p>
-          <p className="mt-1 text-xs text-slate-400">Last 30 days</p>
-        </article>
-        <article className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-[0_10px_30px_rgba(15,23,42,0.35)]">
-          <p className="text-xs uppercase tracking-[0.18em] text-slate-400">Service Checks</p>
-          <p className="mt-2 text-2xl font-semibold text-slate-100">87 / 90</p>
-          <p className="mt-1 text-xs text-slate-400">3 degraded checks</p>
-        </article>
-        <article className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-[0_10px_30px_rgba(15,23,42,0.35)]">
-          <p className="text-xs uppercase tracking-[0.18em] text-slate-400">Critical Incidents</p>
-          <p className="mt-2 text-2xl font-semibold text-slate-100">1</p>
-          <p className="mt-1 text-xs text-slate-400">In the last 24 hours</p>
-        </article>
-        <article className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-[0_10px_30px_rgba(15,23,42,0.35)]">
-          <p className="text-xs uppercase tracking-[0.18em] text-slate-400">Mean Recovery Time</p>
-          <p className="mt-2 text-2xl font-semibold text-slate-100">4m 18s</p>
-          <p className="mt-1 text-xs text-slate-400">Rolling 7-day average</p>
-        </article>
+        {summaryCards.map((card) => (
+          <article
+            key={card.title}
+            className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-[0_10px_30px_rgba(15,23,42,0.35)]"
+          >
+            <p className="text-xs uppercase tracking-[0.18em] text-slate-400">{card.title}</p>
+            <p className="mt-2 text-2xl font-semibold text-slate-100">{card.value}</p>
+            <p className="mt-1 text-xs text-slate-400">{card.trend}</p>
+          </article>
+        ))}
       </section>
 
       <section className="grid gap-6 xl:grid-cols-12">

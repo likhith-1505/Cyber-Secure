@@ -60,4 +60,14 @@ export async function fetchAnalytics() {
   return payload.data
 }
 
+export async function fetchMonitoring() {
+  const payload = await apiGet('/api/monitoring')
+
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid monitoring response format')
+  }
+
+  return payload.data
+}
+
 export { API_BASE_URL }

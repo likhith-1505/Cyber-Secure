@@ -343,6 +343,28 @@ MOCK_ANALYTICS = {
 }
 
 MOCK_MONITORING = {
+    "summary_cards": [
+        {
+            "title": "Platform Uptime",
+            "value": "99.92%",
+            "trend": "Last 30 days",
+        },
+        {
+            "title": "Service Checks",
+            "value": "87 / 90",
+            "trend": "3 degraded checks",
+        },
+        {
+            "title": "Critical Incidents",
+            "value": "1",
+            "trend": "In the last 24 hours",
+        },
+        {
+            "title": "Mean Recovery Time",
+            "value": "4m 18s",
+            "trend": "Rolling 7-day average",
+        },
+    ],
     "connectivity_trend": [
         {"time": "00:00", "online": 42},
         {"time": "04:00", "online": 40},
@@ -417,6 +439,32 @@ MOCK_MONITORING = {
             "uptime": "99.98%",
             "primary_metric": "Push delivery: 98.7%",
             "secondary_metric": "Email fallback active",
+        },
+    ],
+    "operational_incidents": [
+        {
+            "time": "13:51",
+            "incident": "Garage Door Sensor heartbeat timeout",
+            "impact": "Device reported offline for 3 min",
+            "state": "Resolved",
+        },
+        {
+            "time": "12:08",
+            "incident": "Elasticsearch ingestion delay burst",
+            "impact": "Indexing latency peaked at 680 ms",
+            "state": "Mitigated",
+        },
+        {
+            "time": "09:33",
+            "incident": "Backyard camera stream frame jitter",
+            "impact": "Reduced FPS under low-bandwidth condition",
+            "state": "Monitoring",
+        },
+        {
+            "time": "07:14",
+            "incident": "Gateway auth service restart",
+            "impact": "One-minute control-plane recovery window",
+            "state": "Resolved",
         },
     ],
 }
