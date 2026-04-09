@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertOctagon, Database, Lock, Radar, Search, ShieldAlert, Video } from 'lucide-react'
+import { AlertOctagon, Clock, Database, Lock, Radar, RefreshCw, Search, ShieldAlert, Video } from 'lucide-react'
 import { fetchAlerts, subscribeSecurityDataChanged, updateAlertStatus } from '../services/api'
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
 
 const severityFilters = ['All', 'Critical', 'High', 'Medium', 'Low']
 const statusFilters = ['All', 'Open', 'Investigating', 'Resolved']
@@ -67,6 +68,8 @@ function AlertsPage() {
   const [severityFilter, setSeverityFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
   const [sourceTypeFilter, setSourceTypeFilter] = useState('All')
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [lastRefresh, setLastRefresh] = useState(null)
 
   const loadAlerts = async () => {
     setIsLoading(true)
@@ -89,6 +92,30 @@ function AlertsPage() {
   useEffect(() => {
     return subscribeSecurityDataChanged(loadAlerts)
   }, [])
+
+  const handleManualRefresh = async () => {
+    setIsRefreshing(true)
+    try {
+      const response = await fetchAlerts()
+      setAlerts(normalizeAlerts(response))
+      setLastRefresh(new Date())
+    } catch (_err) {
+      // Silent fail on manual refresh
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
+
+  // Auto-refresh every 12 seconds
+  useAutoRefresh(async () => {
+    try {
+      const response = await fetchAlerts()
+      setAlerts(normalizeAlerts(response))
+      setLastRefresh(new Date())
+    } catch (_err) {
+      // Silent fail on auto-refresh
+    }
+  }, 12000)
 
   const handleStatusChange = (alertId, status) => {
     setAlerts((currentAlerts) =>
@@ -171,6 +198,31 @@ function AlertsPage() {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-100">Alerts</h1>
+          <p className="mt-1 text-sm text-slate-400">Security alert triage and response center</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            disabled={isRefreshing}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/50 px-3 py-2 text-sm text-slate-300 transition hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed"
+            title="Refresh alerts"
+          >
+            <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
+            {isRefreshing ? 'Refreshing' : 'Refresh'}
+          </button>
+          {lastRefresh ? (
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
+              <Clock size={12} />
+              {lastRefresh.toLocaleTimeString()}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
       <section className="grid gap-4 sm:grid-cols-3">
         <OverviewCard label="Open Alerts" value={openCount} accent="text-rose-300" />
         <OverviewCard

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowDownAZ, ArrowUpAZ, Database, Filter, Search } from 'lucide-react'
+import { ArrowDownAZ, ArrowUpAZ, Clock, Database, Filter, RefreshCw, Search } from 'lucide-react'
 import { fetchLogs, subscribeSecurityDataChanged } from '../services/api'
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
 
 const severityFilters = ['All', 'Critical', 'High', 'Medium', 'Low', 'Info']
 const sourceTypeFilters = ['All', 'Camera', 'Sensor', 'Lock', 'Gateway', 'Elasticsearch', 'Kibana']
@@ -58,6 +59,8 @@ function EventLogsPage() {
   const [sourceTypeFilter, setSourceTypeFilter] = useState('All')
   const [pipelineFilter, setPipelineFilter] = useState('All')
   const [sortDirection, setSortDirection] = useState('desc')
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [lastRefresh, setLastRefresh] = useState(null)
 
   const loadLogs = async () => {
     setIsLoading(true)
@@ -80,6 +83,30 @@ function EventLogsPage() {
   useEffect(() => {
     return subscribeSecurityDataChanged(loadLogs)
   }, [])
+
+  const handleManualRefresh = async () => {
+    setIsRefreshing(true)
+    try {
+      const response = await fetchLogs()
+      setEventLogs(normalizeLogs(response))
+      setLastRefresh(new Date())
+    } catch (_err) {
+      // Silent fail on manual refresh
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
+
+  // Auto-refresh every 12 seconds
+  useAutoRefresh(async () => {
+    try {
+      const response = await fetchLogs()
+      setEventLogs(normalizeLogs(response))
+      setLastRefresh(new Date())
+    } catch (_err) {
+      // Silent fail on auto-refresh
+    }
+  }, 12000)
 
   const filteredLogs = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -135,6 +162,31 @@ function EventLogsPage() {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-100">Event Logs</h1>
+          <p className="mt-1 text-sm text-slate-400">Real-time event stream from all security sources</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            disabled={isRefreshing}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/50 px-3 py-2 text-sm text-slate-300 transition hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed"
+            title="Refresh event logs"
+          >
+            <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
+            {isRefreshing ? 'Refreshing' : 'Refresh'}
+          </button>
+          {lastRefresh ? (
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
+              <Clock size={12} />
+              {lastRefresh.toLocaleTimeString()}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
       <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-5 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)] md:p-6">
         <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>

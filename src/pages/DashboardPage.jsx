@@ -3,10 +3,12 @@ import {
   Activity,
   AlertTriangle,
   BadgeCheck,
+  Clock,
   Database,
   DoorClosed,
   House,
   Radar,
+  RefreshCw,
   Shield,
   Wifi,
 } from 'lucide-react'
@@ -24,6 +26,7 @@ import {
   YAxis,
 } from 'recharts'
 import { createEvent, fetchDashboard, notifySecurityDataChanged, subscribeSecurityDataChanged } from '../services/api'
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
 
 const simulatedEventTemplates = {
   motion_detected: {
@@ -251,6 +254,8 @@ function DashboardPage() {
   const [isSimulating, setIsSimulating] = useState(false)
   const [simulateMessage, setSimulateMessage] = useState('')
   const [simulateError, setSimulateError] = useState('')
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [lastRefresh, setLastRefresh] = useState(null)
 
   const loadDashboard = async () => {
     setIsLoading(true)
@@ -274,6 +279,27 @@ function DashboardPage() {
       // Silent fail on background refresh, don't interrupt the view
     }
   }
+
+  const handleManualRefresh = async () => {
+    setIsRefreshing(true)
+    try {
+      const data = await fetchDashboard()
+      setDashboardData(data)
+      setLastRefresh(new Date())
+    } catch (_err) {
+      // Silent fail on manual refresh too
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
+
+  // Auto-refresh every 12 seconds
+  useAutoRefresh(() => {
+    fetchDashboard().then((data) => {
+      setDashboardData(data)
+      setLastRefresh(new Date())
+    })
+  }, 12000)
 
   useEffect(() => {
     loadDashboard()
@@ -345,6 +371,31 @@ function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-100">Dashboard</h1>
+          <p className="mt-1 text-sm text-slate-400">Real-time security monitoring and analytics</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            disabled={isRefreshing}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/50 px-3 py-2 text-sm text-slate-300 transition hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed"
+            title="Refresh dashboard data"
+          >
+            <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
+            {isRefreshing ? 'Refreshing' : 'Refresh'}
+          </button>
+          {lastRefresh ? (
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
+              <Clock size={12} />
+              {lastRefresh.toLocaleTimeString()}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
       <SectionCard
         title="Simulate Event"
         subtitle="Create test security events and push them through the live ingestion flow"
