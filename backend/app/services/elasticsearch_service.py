@@ -263,8 +263,8 @@ def _response_to_dict(response: object) -> dict[str, object]:
         return {}
 
 
-def build_event_document(event) -> dict[str, str | int | None]:
-    return {
+def build_event_document(event, telemetry: dict[str, object] | None = None) -> dict[str, object]:
+    document: dict[str, object] = {
         "event_id": event.event_id,
         "event_type": event.event_type,
         "severity": event.severity,
@@ -278,8 +278,15 @@ def build_event_document(event) -> dict[str, str | int | None]:
         "database_id": event.id,
     }
 
+    if telemetry:
+        for key, value in telemetry.items():
+            if value is not None:
+                document[key] = value
 
-def index_event_document(event) -> dict[str, object]:
+    return document
+
+
+def index_event_document(event, telemetry: dict[str, object] | None = None) -> dict[str, object]:
     settings = get_elasticsearch_settings()
     client = get_client(settings)
 
@@ -291,7 +298,7 @@ def index_event_document(event) -> dict[str, object]:
             "index": settings.index_name,
         }
 
-    document = build_event_document(event)
+    document = build_event_document(event, telemetry=telemetry)
 
     ok, response, error = _execute_with_retry(
         "index operation",

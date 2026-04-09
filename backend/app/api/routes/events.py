@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.models import Device, Event
+from app.models import Device, Event, EventTelemetry
 from app.schemas import EventCreate
 from app.services import (
     generate_alerts_for_event,
@@ -41,26 +41,29 @@ def _to_utc(value: datetime | None) -> datetime | None:
 
 
 def _resolve_event_source(payload: EventCreate, db: Session) -> tuple[str, str, str | None]:
+    if payload.source_device:
+        provided_source = payload.source_device.strip()
+        if provided_source:
+            explicit_source_type = payload.source_type.strip() if payload.source_type else None
+            matched = db.query(Device).filter(Device.name == provided_source).first()
+            if matched is not None:
+                return matched.name, explicit_source_type or infer_source_type(matched.type), matched.device_id
+            return provided_source, explicit_source_type or infer_source_type(provided_source), payload.device_id
+
     if payload.device_id:
         device = db.query(Device).filter(Device.device_id == payload.device_id).first()
         if device is not None:
-            return device.name, infer_source_type(device.type), device.device_id
+            explicit_source_type = payload.source_type.strip() if payload.source_type else None
+            return device.name, explicit_source_type or infer_source_type(device.type), device.device_id
 
     if payload.device_name:
         provided_name = payload.device_name.strip()
         if provided_name:
+            explicit_source_type = payload.source_type.strip() if payload.source_type else None
             matched = db.query(Device).filter(Device.name == provided_name).first()
             if matched is not None:
-                return matched.name, infer_source_type(matched.type), matched.device_id
-            return provided_name, infer_source_type(provided_name), payload.device_id
-
-    if payload.source_device:
-        provided_source = payload.source_device.strip()
-        if provided_source:
-            matched = db.query(Device).filter(Device.name == provided_source).first()
-            if matched is not None:
-                return matched.name, infer_source_type(matched.type), matched.device_id
-            return provided_source, infer_source_type(provided_source), payload.device_id
+                return matched.name, explicit_source_type or infer_source_type(matched.type), matched.device_id
+            return provided_name, explicit_source_type or infer_source_type(provided_name), payload.device_id
 
     raise HTTPException(
         status_code=422,
@@ -76,6 +79,19 @@ def create_event(payload: EventCreate, db: Session = Depends(get_db)) -> dict[st
 
     source_name, source_type, resolved_device_id = _resolve_event_source(payload, db)
     canonical_event_type = normalize_event_type(payload.event_type)
+    action_taken = payload.action_taken or "Telemetry event ingested"
+
+    telemetry_payload: dict[str, object] = {
+        "device_id": payload.device_id or resolved_device_id,
+        "device_name": payload.device_name or source_name,
+        "source_type": payload.source_type or source_type,
+        "sensor_type": payload.sensor_type,
+        "battery_level": payload.battery_level,
+        "signal_strength": payload.signal_strength,
+        "network_status": payload.network_status,
+        "image_url": payload.image_url,
+        "capture_reference": payload.capture_reference,
+    }
 
     event = Event(
         event_id=f"LOG-{uuid4().hex[:8].upper()}",
@@ -84,17 +100,32 @@ def create_event(payload: EventCreate, db: Session = Depends(get_db)) -> dict[st
         source_type=source_type,
         timestamp=event_time,
         severity=payload.severity,
-        action_taken=payload.action_taken,
+        action_taken=action_taken,
         location=payload.room_location,
         pipeline_status="Pending",
     )
 
     db.add(event)
-    generated_alerts = generate_alerts_for_event(db, event)
+    generated_alerts = generate_alerts_for_event(db, event, telemetry=telemetry_payload)
     db.commit()
     db.refresh(event)
 
-    indexing_result = index_event_to_elasticsearch(event)
+    telemetry_record = EventTelemetry(
+        event_id=event.event_id,
+        device_id=payload.device_id or resolved_device_id,
+        device_name=payload.device_name or source_name,
+        source_type=payload.source_type or source_type,
+        sensor_type=payload.sensor_type,
+        battery_level=payload.battery_level,
+        signal_strength=payload.signal_strength,
+        network_status=payload.network_status,
+        image_url=payload.image_url,
+        capture_reference=payload.capture_reference,
+    )
+    db.add(telemetry_record)
+    db.commit()
+
+    indexing_result = index_event_to_elasticsearch(event, telemetry=telemetry_payload)
     indexed_ok = bool(indexing_result.get("indexed", False))
     event.pipeline_status = "Indexed" if indexed_ok else "Failed"
     db.commit()
@@ -131,5 +162,11 @@ def create_event(payload: EventCreate, db: Session = Depends(get_db)) -> dict[st
             "action_taken": event.action_taken,
             "location": event.location,
             "pipeline_status": event.pipeline_status,
+            "sensor_type": payload.sensor_type,
+            "battery_level": payload.battery_level,
+            "signal_strength": payload.signal_strength,
+            "network_status": payload.network_status,
+            "image_url": payload.image_url,
+            "capture_reference": payload.capture_reference,
         },
     }

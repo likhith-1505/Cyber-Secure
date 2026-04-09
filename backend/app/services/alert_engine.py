@@ -1,4 +1,5 @@
 from uuid import uuid4
+import re
 
 from sqlalchemy.orm import Session
 
@@ -8,6 +9,23 @@ from app.services.event_normalization import normalize_event_type
 SENSITIVE_LOCATIONS = {"front door", "garage"}
 CAMERA_CRITICAL_LOCATIONS = {"front door", "backyard"}
 PIPELINE_WARNING_STATUSES = {"failed", "delayed"}
+
+
+def _normalize_location(value: str | None) -> str:
+    raw = (value or "").strip().lower()
+    normalized = re.sub(r"[^a-z0-9]+", " ", raw).strip()
+    return re.sub(r"\s+", " ", normalized)
+
+
+def _normalize_hint(value: str | None) -> str:
+    return normalize_event_type(value).replace("_", " ").strip()
+
+
+def _telemetry_hint(telemetry: dict[str, object] | None, key: str) -> str:
+    if not telemetry:
+        return ""
+    value = telemetry.get(key)
+    return _normalize_hint(str(value)) if value is not None else ""
 
 
 def _build_alert(
@@ -28,12 +46,18 @@ def _build_alert(
     )
 
 
-def generate_alerts_for_event(db: Session, event: Event) -> list[Alert]:
+def generate_alerts_for_event(
+    db: Session,
+    event: Event,
+    telemetry: dict[str, object] | None = None,
+) -> list[Alert]:
     generated: list[Alert] = []
 
     event_type = normalize_event_type(event.event_type)
-    location = (event.location or "").lower().strip()
+    location = _normalize_location(event.location)
     pipeline_status = (event.pipeline_status or "").lower().strip()
+    source_type_hint = _telemetry_hint(telemetry, "source_type") or _normalize_hint(event.source_type)
+    sensor_type_hint = _telemetry_hint(telemetry, "sensor_type")
 
     if event_type == "unknown_device_attempt":
         generated.append(
@@ -54,7 +78,12 @@ def generate_alerts_for_event(db: Session, event: Event) -> list[Alert]:
             )
         )
 
-    if event_type == "motion_detected" and location in SENSITIVE_LOCATIONS:
+    if event_type == "motion_detected" and location in SENSITIVE_LOCATIONS and (
+        not source_type_hint
+        or "sensor" in source_type_hint
+        or "pir" in sensor_type_hint
+        or "motion" in sensor_type_hint
+    ):
         generated.append(
             _build_alert(
                 event,
@@ -91,20 +120,7 @@ def generate_alerts_for_event(db: Session, event: Event) -> list[Alert]:
             seen_keys.add(key)
             deduped.append(alert)
 
-    created_alerts: list[Alert] = []
     for alert in deduped:
-        existing = (
-            db.query(Alert)
-            .filter(
-                Alert.title == alert.title,
-                Alert.source_device == alert.source_device,
-                Alert.location == alert.location,
-                Alert.timestamp == alert.timestamp,
-            )
-            .first()
-        )
-        if existing is None:
-            db.add(alert)
-            created_alerts.append(alert)
+        db.add(alert)
 
-    return created_alerts
+    return deduped
