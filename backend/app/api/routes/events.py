@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models import Event
 from app.schemas import EventCreate
-from app.services import generate_alerts_for_event
+from app.services import generate_alerts_for_event, index_event_to_elasticsearch
 
 router = APIRouter()
 
@@ -48,6 +48,8 @@ def create_event(payload: EventCreate, db: Session = Depends(get_db)) -> dict[st
     generated_alerts = generate_alerts_for_event(db, event)
     db.commit()
     db.refresh(event)
+
+    index_event_to_elasticsearch(event)
 
     return {
         "status": "success",
