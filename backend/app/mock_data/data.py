@@ -538,25 +538,65 @@ MOCK_INTEGRATIONS = {
 }
 
 MOCK_SETTINGS = {
-    "notifications": {
-        "enable_push": True,
-        "enable_email": True,
-        "enable_sms": False,
+    "security_preferences": {
+        "away_mode": True,
+        "login_protection": True,
+        "intrusion_sensitivity": 8,
     },
-    "security": {
-        "two_factor_auth": True,
-        "session_timeout_minutes": 30,
-        "require_strong_password": True,
+    "device_security": {
+        "device_auto_block": True,
+        "motion_sensitivity": 7,
+        "camera_recording": True,
     },
-    "monitoring": {
-        "enable_threat_detection": True,
-        "anomaly_sensitivity": 7,
-        "auto_archive_resolved": True,
+    "alert_preferences": {
+        "alert_notifications": True,
+        "email_alerts": True,
+        "escalation_window": {
+            "value": "10 minutes before auto-escalation",
+            "hint": "Placeholder for future workflow configuration",
+        },
     },
-    "integrations": {
-        "elasticsearch_enabled": True,
-        "kibana_sync_enabled": True,
-        "webhook_notifications": False,
+    "monitoring_preferences": {
+        "live_dashboard_refresh": {
+            "value": "Every 30 seconds",
+            "hint": "Placeholder control for refresh interval",
+        },
+        "incident_timeline_window": {
+            "value": "Last 24 hours",
+            "hint": "Placeholder for selecting analysis lookback range",
+        },
+        "device_health_polling": {
+            "value": "Every 60 seconds",
+            "hint": "Placeholder for monitoring cadence configuration",
+        },
+    },
+    "integration_preferences": {
+        "elasticsearch_retention": {
+            "value": "90 days (hot), 365 days (archive)",
+            "hint": "Placeholder for retention policy management",
+        },
+        "kibana_sync_preference": {
+            "value": "Auto-sync enabled every 30 seconds",
+            "hint": "Placeholder for sync mode and frequency",
+        },
+        "telemetry_index_pattern": {
+            "value": "home-sec-events-*",
+            "hint": "Placeholder for index pattern customization",
+        },
+    },
+    "system_preferences": {
+        "theme_appearance": {
+            "value": "Dark theme with purple accent",
+            "hint": "Placeholder for future theme selector",
+        },
+        "timezone": {
+            "value": "UTC+00:00",
+            "hint": "Placeholder for localization settings",
+        },
+        "audit_log_verbosity": {
+            "value": "Standard",
+            "hint": "Placeholder for event verbosity tuning",
+        },
     },
 }
 

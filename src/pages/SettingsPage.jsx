@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { BellRing, Eye, Lock, MonitorCog, ShieldCheck, SlidersHorizontal } from 'lucide-react'
+import { useEffect } from 'react'
+import { fetchSettings } from '../services/api'
 
 function ToggleControl({ label, description, enabled, onChange }) {
   return (
@@ -90,6 +92,138 @@ function SettingsPage() {
   const [loginProtection, setLoginProtection] = useState(true)
   const [motionSensitivity, setMotionSensitivity] = useState(7)
   const [intrusionSensitivity, setIntrusionSensitivity] = useState(8)
+  const [placeholders, setPlaceholders] = useState({
+    escalationWindow: {
+      value: '10 minutes before auto-escalation',
+      hint: 'Placeholder for future workflow configuration',
+    },
+    liveDashboardRefresh: {
+      value: 'Every 30 seconds',
+      hint: 'Placeholder control for refresh interval',
+    },
+    incidentTimelineWindow: {
+      value: 'Last 24 hours',
+      hint: 'Placeholder for selecting analysis lookback range',
+    },
+    deviceHealthPolling: {
+      value: 'Every 60 seconds',
+      hint: 'Placeholder for monitoring cadence configuration',
+    },
+    elasticsearchRetention: {
+      value: '90 days (hot), 365 days (archive)',
+      hint: 'Placeholder for retention policy management',
+    },
+    kibanaSyncPreference: {
+      value: 'Auto-sync enabled every 30 seconds',
+      hint: 'Placeholder for sync mode and frequency',
+    },
+    telemetryIndexPattern: {
+      value: 'home-sec-events-*',
+      hint: 'Placeholder for index pattern customization',
+    },
+    themeAppearance: {
+      value: 'Dark theme with purple accent',
+      hint: 'Placeholder for future theme selector',
+    },
+    timezone: {
+      value: 'UTC+00:00',
+      hint: 'Placeholder for localization settings',
+    },
+    auditLogVerbosity: {
+      value: 'Standard',
+      hint: 'Placeholder for event verbosity tuning',
+    },
+  })
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  function normalizeSettings(data) {
+    return {
+      securityPreferences: data.security_preferences || {},
+      deviceSecurity: data.device_security || {},
+      alertPreferences: data.alert_preferences || {},
+      monitoringPreferences: data.monitoring_preferences || {},
+      integrationPreferences: data.integration_preferences || {},
+      systemPreferences: data.system_preferences || {},
+    }
+  }
+
+  const loadSettings = async () => {
+    setIsLoading(true)
+    setError('')
+
+    try {
+      const payload = await fetchSettings()
+      const normalized = normalizeSettings(payload)
+
+      setAwayMode(Boolean(normalized.securityPreferences.away_mode))
+      setLoginProtection(Boolean(normalized.securityPreferences.login_protection))
+      setIntrusionSensitivity(Number(normalized.securityPreferences.intrusion_sensitivity ?? 8))
+
+      setDeviceAutoBlock(Boolean(normalized.deviceSecurity.device_auto_block))
+      setMotionSensitivity(Number(normalized.deviceSecurity.motion_sensitivity ?? 7))
+      setCameraRecording(Boolean(normalized.deviceSecurity.camera_recording))
+
+      setAlertNotifications(Boolean(normalized.alertPreferences.alert_notifications))
+      setEmailAlerts(Boolean(normalized.alertPreferences.email_alerts))
+
+      setPlaceholders((prev) => ({
+        ...prev,
+        escalationWindow:
+          normalized.alertPreferences.escalation_window || prev.escalationWindow,
+        liveDashboardRefresh:
+          normalized.monitoringPreferences.live_dashboard_refresh || prev.liveDashboardRefresh,
+        incidentTimelineWindow:
+          normalized.monitoringPreferences.incident_timeline_window || prev.incidentTimelineWindow,
+        deviceHealthPolling:
+          normalized.monitoringPreferences.device_health_polling || prev.deviceHealthPolling,
+        elasticsearchRetention:
+          normalized.integrationPreferences.elasticsearch_retention || prev.elasticsearchRetention,
+        kibanaSyncPreference:
+          normalized.integrationPreferences.kibana_sync_preference || prev.kibanaSyncPreference,
+        telemetryIndexPattern:
+          normalized.integrationPreferences.telemetry_index_pattern || prev.telemetryIndexPattern,
+        themeAppearance: normalized.systemPreferences.theme_appearance || prev.themeAppearance,
+        timezone: normalized.systemPreferences.timezone || prev.timezone,
+        auditLogVerbosity:
+          normalized.systemPreferences.audit_log_verbosity || prev.auditLogVerbosity,
+      }))
+    } catch (_err) {
+      setError('Unable to load settings. Please try again.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadSettings()
+  }, [])
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <div className="space-y-4 text-center">
+          <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-slate-700 border-t-violet-500" />
+          <p className="text-slate-400">Loading settings...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-6">
+        <p className="text-sm text-red-200">{error}</p>
+        <button
+          type="button"
+          onClick={loadSettings}
+          className="mt-4 rounded-lg border border-red-500/50 bg-red-500/10 px-4 py-2 text-sm text-red-200 transition hover:bg-red-500/20"
+        >
+          Retry
+        </button>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -171,8 +305,8 @@ function SettingsPage() {
           />
           <PlaceholderField
             label="Escalation Window"
-            value="10 minutes before auto-escalation"
-            hint="Placeholder for future workflow configuration"
+            value={placeholders.escalationWindow.value}
+            hint={placeholders.escalationWindow.hint}
           />
         </SettingsSection>
 
@@ -183,18 +317,18 @@ function SettingsPage() {
         >
           <PlaceholderField
             label="Live Dashboard Refresh"
-            value="Every 30 seconds"
-            hint="Placeholder control for refresh interval"
+            value={placeholders.liveDashboardRefresh.value}
+            hint={placeholders.liveDashboardRefresh.hint}
           />
           <PlaceholderField
             label="Incident Timeline Window"
-            value="Last 24 hours"
-            hint="Placeholder for selecting analysis lookback range"
+            value={placeholders.incidentTimelineWindow.value}
+            hint={placeholders.incidentTimelineWindow.hint}
           />
           <PlaceholderField
             label="Device Health Polling"
-            value="Every 60 seconds"
-            hint="Placeholder for monitoring cadence configuration"
+            value={placeholders.deviceHealthPolling.value}
+            hint={placeholders.deviceHealthPolling.hint}
           />
         </SettingsSection>
 
@@ -205,18 +339,18 @@ function SettingsPage() {
         >
           <PlaceholderField
             label="Elasticsearch Retention"
-            value="90 days (hot), 365 days (archive)"
-            hint="Placeholder for retention policy management"
+            value={placeholders.elasticsearchRetention.value}
+            hint={placeholders.elasticsearchRetention.hint}
           />
           <PlaceholderField
             label="Kibana Sync Preference"
-            value="Auto-sync enabled every 30 seconds"
-            hint="Placeholder for sync mode and frequency"
+            value={placeholders.kibanaSyncPreference.value}
+            hint={placeholders.kibanaSyncPreference.hint}
           />
           <PlaceholderField
             label="Telemetry Index Pattern"
-            value="home-sec-events-*"
-            hint="Placeholder for index pattern customization"
+            value={placeholders.telemetryIndexPattern.value}
+            hint={placeholders.telemetryIndexPattern.hint}
           />
         </SettingsSection>
 
@@ -227,18 +361,18 @@ function SettingsPage() {
         >
           <PlaceholderField
             label="Theme / Appearance"
-            value="Dark theme with purple accent"
-            hint="Placeholder for future theme selector"
+            value={placeholders.themeAppearance.value}
+            hint={placeholders.themeAppearance.hint}
           />
           <PlaceholderField
             label="Timezone"
-            value="UTC+00:00"
-            hint="Placeholder for localization settings"
+            value={placeholders.timezone.value}
+            hint={placeholders.timezone.hint}
           />
           <PlaceholderField
             label="Audit Log Verbosity"
-            value="Standard"
-            hint="Placeholder for event verbosity tuning"
+            value={placeholders.auditLogVerbosity.value}
+            hint={placeholders.auditLogVerbosity.hint}
           />
         </SettingsSection>
       </div>

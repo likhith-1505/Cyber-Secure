@@ -80,4 +80,14 @@ export async function fetchIntegrations() {
   return payload.data
 }
 
+export async function fetchSettings() {
+  const payload = await apiGet('/api/settings')
+
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid settings response format')
+  }
+
+  return payload.data
+}
+
 export { API_BASE_URL }
