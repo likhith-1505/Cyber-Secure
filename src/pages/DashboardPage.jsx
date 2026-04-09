@@ -23,7 +23,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { createEvent, fetchDashboard, notifySecurityDataChanged } from '../services/api'
+import { createEvent, fetchDashboard, notifySecurityDataChanged, subscribeSecurityDataChanged } from '../services/api'
 
 const simulatedEventTemplates = {
   motion_detected: {
@@ -111,16 +111,18 @@ function buildDashboardViewModel(data) {
     },
   ]
 
-  const severityData = [
-    { name: 'Critical', value: Math.max(1, Math.round(activeAlerts * 0.2)), color: '#ef4444' },
-    { name: 'High', value: Math.max(1, Math.round(activeAlerts * 0.4)), color: '#f97316' },
-    { name: 'Medium', value: Math.max(1, Math.round(activeAlerts * 0.7)), color: '#a855f7' },
-    {
-      name: 'Low',
-      value: Math.max(1, Math.max(activeAlerts, 1) * 2),
-      color: '#22c55e',
-    },
-  ]
+  const severityData = Array.isArray(data?.severityData)
+    ? data.severityData
+    : [
+        { name: 'Critical', value: Math.max(1, Math.round(activeAlerts * 0.2)), color: '#ef4444' },
+        { name: 'High', value: Math.max(1, Math.round(activeAlerts * 0.4)), color: '#f97316' },
+        { name: 'Medium', value: Math.max(1, Math.round(activeAlerts * 0.7)), color: '#a855f7' },
+        {
+          name: 'Low',
+          value: Math.max(1, Math.max(activeAlerts, 1) * 2),
+          color: '#22c55e',
+        },
+      ]
 
   const eventsByZoneData = [
     { zone: 'Front Door', events: Math.max(1, Math.round(intrusionEventsToday * 0.38)) },
@@ -139,56 +141,60 @@ function buildDashboardViewModel(data) {
     { label: 'Offline', value: offlineCount, color: 'text-rose-300' },
   ]
 
-  const liveActivity = [
-    {
-      time: 'Just now',
-      action: 'Dashboard telemetry synced',
-      zone: 'Security Pipeline',
-      level: 'Info',
-    },
-    {
-      time: '1 min ago',
-      action: 'Active alert count updated',
-      zone: 'SOC Queue',
-      level: activeAlerts > 0 ? 'Medium' : 'Info',
-    },
-    {
-      time: '2 min ago',
-      action: 'Device heartbeat snapshot received',
-      zone: 'Gateway Monitor',
-      level: 'Info',
-    },
-    {
-      time: '3 min ago',
-      action: 'Intrusion event rollup completed',
-      zone: 'Event Processor',
-      level: 'Info',
-    },
-  ]
+  const liveActivity = Array.isArray(data?.liveActivity)
+    ? data.liveActivity
+    : [
+        {
+          time: 'Just now',
+          action: 'Dashboard telemetry synced',
+          zone: 'Security Pipeline',
+          level: 'Info',
+        },
+        {
+          time: '1 min ago',
+          action: 'Active alert count updated',
+          zone: 'SOC Queue',
+          level: activeAlerts > 0 ? 'Medium' : 'Info',
+        },
+        {
+          time: '2 min ago',
+          action: 'Device heartbeat snapshot received',
+          zone: 'Gateway Monitor',
+          level: 'Info',
+        },
+        {
+          time: '3 min ago',
+          action: 'Intrusion event rollup completed',
+          zone: 'Event Processor',
+          level: 'Info',
+        },
+      ]
 
-  const recentAlerts = [
-    {
-      id: 'ALT-3217',
-      type: 'Intrusion Attempt',
-      zone: 'Front Door',
-      severity: activeAlerts > 2 ? 'Critical' : 'High',
-      status: activeAlerts > 0 ? 'Investigating' : 'Resolved',
-    },
-    {
-      id: 'ALT-3215',
-      type: 'Access Denied Burst',
-      zone: 'Garage Entry',
-      severity: 'High',
-      status: activeAlerts > 1 ? 'Contained' : 'Resolved',
-    },
-    {
-      id: 'ALT-3212',
-      type: 'Unusual Motion Pattern',
-      zone: 'Backyard',
-      severity: 'Medium',
-      status: 'Monitoring',
-    },
-  ]
+  const recentAlerts = Array.isArray(data?.recentAlerts)
+    ? data.recentAlerts
+    : [
+        {
+          id: 'ALT-3217',
+          type: 'Intrusion Attempt',
+          zone: 'Front Door',
+          severity: activeAlerts > 2 ? 'Critical' : 'High',
+          status: activeAlerts > 0 ? 'Investigating' : 'Resolved',
+        },
+        {
+          id: 'ALT-3215',
+          type: 'Access Denied Burst',
+          zone: 'Garage Entry',
+          severity: 'High',
+          status: activeAlerts > 1 ? 'Contained' : 'Resolved',
+        },
+        {
+          id: 'ALT-3212',
+          type: 'Unusual Motion Pattern',
+          zone: 'Backyard',
+          severity: 'Medium',
+          status: 'Monitoring',
+        },
+      ]
 
   const elasticsearchPipeline = [
     { name: 'Ingest Pipeline', status: 'Healthy', metric: '1,842 docs/min' },
@@ -260,8 +266,21 @@ function DashboardPage() {
     }
   }
 
+  const refreshDashboardBackground = async () => {
+    try {
+      const data = await fetchDashboard()
+      setDashboardData(data)
+    } catch (_err) {
+      // Silent fail on background refresh, don't interrupt the view
+    }
+  }
+
   useEffect(() => {
     loadDashboard()
+  }, [])
+
+  useEffect(() => {
+    return subscribeSecurityDataChanged(refreshDashboardBackground)
   }, [])
 
   const simulateEvent = async () => {
@@ -284,7 +303,6 @@ function DashboardPage() {
           : 'Event recorded successfully.'
 
       setSimulateMessage(message)
-      loadDashboard()
       notifySecurityDataChanged()
       window.dispatchEvent(new CustomEvent('security-event-created'))
     } catch (_err) {
