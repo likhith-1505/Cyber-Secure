@@ -1,0 +1,32 @@
+import { Navigate, Route, Routes } from 'react-router-dom'
+import AppLayout from './components/layout/AppLayout'
+import AnalyticsPage from './pages/AnalyticsPage'
+import AlertsPage from './pages/AlertsPage'
+import DashboardPage from './pages/DashboardPage'
+import DevicesPage from './pages/DevicesPage'
+import EventLogsPage from './pages/EventLogsPage'
+import IntegrationsPage from './pages/IntegrationsPage'
+import MonitoringPage from './pages/MonitoringPage'
+import SettingsPage from './pages/SettingsPage'
+import AboutPage from './pages/AboutPage'
+
+function App() {
+  return (
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/devices" element={<DevicesPage />} />
+        <Route path="/alerts" element={<AlertsPage />} />
+        <Route path="/event-logs" element={<EventLogsPage />} />
+        <Route path="/analytics" element={<AnalyticsPage />} />
+        <Route path="/monitoring" element={<MonitoringPage />} />
+        <Route path="/integrations" element={<IntegrationsPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Route>
+    </Routes>
+  )
+}
+
+export default App
