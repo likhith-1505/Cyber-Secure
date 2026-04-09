@@ -62,7 +62,10 @@ export async function fetchDevices() {
     throw new Error('Invalid devices response format')
   }
 
-  return payload.data
+  return {
+    devices: payload.data,
+    meta: payload.meta || {},
+  }
 }
 
 export async function fetchAlerts() {

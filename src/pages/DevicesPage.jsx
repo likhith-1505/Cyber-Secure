@@ -2,32 +2,26 @@ import { useEffect, useMemo, useState } from 'react'
 import { Camera, Cpu, Radio, Router, ShieldCheck, WifiOff } from 'lucide-react'
 import { fetchDevices } from '../services/api'
 
-const deviceTypes = [
-  'All',
-  'Camera',
-  'Motion Sensor',
-  'Smart Lock',
-  'Door Sensor',
-  'Gateway',
-  'Collector',
-]
-
-const statusFilters = ['All', 'Online', 'Offline']
-const securityFilters = ['All', 'Secure', 'Warning', 'Critical']
-
 function normalizeDevices(data) {
   return data.map((device) => ({
-    id: device.id,
-    name: device.name,
-    type: device.type,
-    location: device.location,
-    status: device.status,
-    lastSeen: device.last_seen,
-    securityState: device.security_state,
+    id: device.device_id || device.id,
+    name: device.device_name || device.name,
+    type: device.device_type || device.type || 'Unknown',
+    sourceType: device.source_type || device.device_type || device.type || 'Unknown',
+    sensorType: device.sensor_type || null,
+    location: device.room_location || device.location || 'Unknown',
+    status: device.status || 'Unknown',
+    lastSeen: device.last_seen || 'Unknown',
+    lastSeenTimestamp: device.last_seen_timestamp || null,
+    securityState: device.security_status || device.security_state || 'Unknown',
     battery: device.battery,
-    signal: device.signal,
-    health: device.health,
-    telemetryState: device.telemetry_state,
+    signal: typeof device.signal === 'number' ? device.signal : null,
+    health: typeof device.health === 'number' ? device.health : null,
+    telemetryState: device.telemetry_status || device.telemetry_state || 'No Data',
+    indexingStatus: device.indexing_status || device.telemetry_status || 'No Data',
+    totalEvents: Number(device.total_events || 0),
+    totalAlerts: Number(device.total_alerts || 0),
+    latestSeveritySeen: device.latest_severity_seen || 'Unknown',
   }))
 }
 
@@ -46,19 +40,34 @@ function getTypeIcon(type) {
 
 function getPillClasses(value, category) {
   if (category === 'status') {
-    return value === 'Online'
-      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
-      : 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+    if (value === 'Online') {
+      return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+    }
+    if (value === 'Offline') {
+      return 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+    }
+    return 'border-slate-500/35 bg-slate-500/10 text-slate-200'
   }
 
   if (category === 'security') {
     if (value === 'Secure') return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
     if (value === 'Warning') return 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+    if (value === 'Investigating') return 'border-violet-500/40 bg-violet-500/10 text-violet-200'
+    if (value === 'Intrusion') return 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+    return 'border-slate-500/35 bg-slate-500/10 text-slate-200'
+  }
+
+  if (category === 'severity') {
+    if (value === 'Critical') return 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+    if (value === 'High') return 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+    if (value === 'Medium') return 'border-violet-500/40 bg-violet-500/10 text-violet-200'
+    if (value === 'Low') return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
     return 'border-rose-500/35 bg-rose-500/10 text-rose-200'
   }
 
   if (value === 'Indexed') return 'border-violet-500/40 bg-violet-500/10 text-violet-200'
   if (value === 'Delayed') return 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+  if (value === 'Failed') return 'border-rose-500/35 bg-rose-500/10 text-rose-200'
   return 'border-slate-500/35 bg-slate-500/10 text-slate-200'
 }
 
@@ -81,6 +90,7 @@ function MetricBar({ label, value, accent }) {
 
 function DevicesPage() {
   const [devices, setDevices] = useState([])
+  const [meta, setMeta] = useState({})
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
@@ -94,7 +104,8 @@ function DevicesPage() {
 
     try {
       const response = await fetchDevices()
-      setDevices(normalizeDevices(response))
+      setDevices(normalizeDevices(response.devices || []))
+      setMeta(response.meta || {})
     } catch (_err) {
       setError('Unable to load devices data. Please try again.')
     } finally {
@@ -114,7 +125,9 @@ function DevicesPage() {
         query.length === 0 ||
         device.name.toLowerCase().includes(query) ||
         device.location.toLowerCase().includes(query) ||
-        device.id.toLowerCase().includes(query)
+        device.id.toLowerCase().includes(query) ||
+        device.type.toLowerCase().includes(query) ||
+        device.sourceType.toLowerCase().includes(query)
 
       const matchesType = typeFilter === 'All' || device.type === typeFilter
       const matchesStatus = statusFilter === 'All' || device.status === statusFilter
@@ -123,7 +136,19 @@ function DevicesPage() {
 
       return matchesSearch && matchesType && matchesStatus && matchesSecurity
     })
-  }, [search, typeFilter, statusFilter, securityFilter])
+  }, [devices, search, typeFilter, statusFilter, securityFilter])
+
+  const typeOptions = useMemo(() => {
+    const values = new Set(devices.map((device) => device.type).filter(Boolean))
+    return ['All', ...Array.from(values).sort()]
+  }, [devices])
+
+  const statusFilters = ['All', 'Online', 'Offline', 'Unknown']
+
+  const securityOptions = useMemo(() => {
+    const values = new Set(devices.map((device) => device.securityState).filter(Boolean))
+    return ['All', ...Array.from(values).sort()]
+  }, [devices])
 
   if (isLoading) {
     return (
@@ -163,9 +188,18 @@ function DevicesPage() {
           </div>
           <div className="inline-flex items-center gap-2 rounded-xl border border-violet-500/35 bg-violet-500/10 px-3 py-2 text-xs text-violet-200">
             <ShieldCheck size={14} />
-            Elasticsearch + Kibana enabled
+            {meta.elasticsearch_connected
+              ? 'Elasticsearch connected'
+              : 'Elasticsearch disconnected'}
+            {' • '}
+            {meta.kibana_configured ? 'Kibana configured' : 'Kibana not configured'}
           </div>
         </div>
+
+        <p className="mb-4 text-xs text-slate-400">
+          Last indexed event:{' '}
+          <span className="text-slate-300">{meta.last_indexed_event_timestamp || 'Not available'}</span>
+        </p>
 
         <div className="grid gap-3 lg:grid-cols-4">
           <input
@@ -181,7 +215,7 @@ function DevicesPage() {
             onChange={(event) => setTypeFilter(event.target.value)}
             className="rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2.5 text-sm text-slate-200 outline-none ring-violet-500/50 focus:ring-2"
           >
-            {deviceTypes.map((type) => (
+            {typeOptions.map((type) => (
               <option key={type} value={type}>
                 {type}
               </option>
@@ -205,7 +239,7 @@ function DevicesPage() {
             onChange={(event) => setSecurityFilter(event.target.value)}
             className="rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2.5 text-sm text-slate-200 outline-none ring-violet-500/50 focus:ring-2"
           >
-            {securityFilters.map((state) => (
+            {securityOptions.map((state) => (
               <option key={state} value={state}>
                 {state}
               </option>
@@ -246,7 +280,10 @@ function DevicesPage() {
                     </td>
                     <td className="px-4 py-3.5">
                       <p>{device.type}</p>
-                      <p className="text-xs text-slate-400">{device.location}</p>
+                      <p className="text-xs text-slate-400">
+                        {device.location}
+                        {device.sensorType ? ` • ${device.sensorType}` : ''}
+                      </p>
                     </td>
                     <td className="px-4 py-3.5">
                       <span
@@ -270,14 +307,19 @@ function DevicesPage() {
                     </td>
                     <td className="px-4 py-3.5 text-slate-300">{device.lastSeen}</td>
                     <td className="px-4 py-3.5">
-                      <span
-                        className={[
-                          'rounded-full border px-2.5 py-1 text-xs',
-                          getPillClasses(device.telemetryState, 'telemetry'),
-                        ].join(' ')}
-                      >
-                        {device.telemetryState}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={[
+                            'rounded-full border px-2.5 py-1 text-xs',
+                            getPillClasses(device.telemetryState, 'telemetry'),
+                          ].join(' ')}
+                        >
+                          {device.telemetryState}
+                        </span>
+                        <span className="text-xs text-slate-400">
+                          Events {device.totalEvents} • Alerts {device.totalAlerts}
+                        </span>
+                      </div>
                     </td>
                   </tr>
                 )
@@ -288,7 +330,9 @@ function DevicesPage() {
 
         {filteredDevices.length === 0 ? (
           <div className="px-4 py-10 text-center text-sm text-slate-400">
-            No devices match your current filters.
+            {devices.length === 0
+              ? 'No device records found yet. Devices will appear when telemetry is received.'
+              : 'No devices match your current filters.'}
           </div>
         ) : null}
       </section>
@@ -303,7 +347,7 @@ function DevicesPage() {
               <div>
                 <p className="font-medium text-slate-100">{device.name}</p>
                 <p className="text-xs text-slate-400">
-                  {device.type} • {device.location}
+                  {device.type} • {device.location} • {device.sourceType}
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs text-slate-300">
@@ -336,15 +380,33 @@ function DevicesPage() {
 
               <MetricBar
                 label="Signal Strength"
-                value={device.signal}
-                accent={device.signal > 40 ? 'bg-violet-500' : 'bg-amber-500'}
+                value={device.signal ?? 0}
+                accent={(device.signal ?? 0) > 40 ? 'bg-violet-500' : 'bg-amber-500'}
               />
 
               <MetricBar
                 label="Health Indicator"
-                value={device.health}
-                accent={device.health > 60 ? 'bg-emerald-500' : 'bg-amber-500'}
+                value={device.health ?? 0}
+                accent={(device.health ?? 0) > 60 ? 'bg-emerald-500' : 'bg-amber-500'}
               />
+
+              {device.signal === null || device.health === null ? (
+                <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-400">
+                  Signal/health metrics unavailable for inferred device records.
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={[
+                    'rounded-full border px-2.5 py-1 text-xs',
+                    getPillClasses(device.latestSeveritySeen, 'severity'),
+                  ].join(' ')}
+                >
+                  Latest severity: {device.latestSeveritySeen}
+                </span>
+                <span className="text-xs text-slate-400">Last seen {device.lastSeen}</span>
+              </div>
             </div>
           </article>
         ))}
