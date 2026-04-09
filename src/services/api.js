@@ -1,0 +1,23 @@
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+
+async function apiGet(path) {
+  const response = await fetch(`${API_BASE_URL}${path}`)
+
+  if (!response.ok) {
+    throw new Error(`Request failed with status ${response.status}`)
+  }
+
+  return response.json()
+}
+
+export async function fetchDashboard() {
+  const payload = await apiGet('/api/dashboard')
+
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid dashboard response format')
+  }
+
+  return payload.data
+}
+
+export { API_BASE_URL }

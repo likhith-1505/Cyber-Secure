@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
@@ -22,145 +23,168 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { fetchDashboard } from '../services/api'
 
-const statCards = [
-  {
-    title: 'Total Devices',
-    value: '48',
-    delta: '+2 this week',
-    icon: House,
-  },
-  {
-    title: 'Devices Online',
-    value: '44',
-    delta: '91.7% availability',
-    icon: Wifi,
-  },
-  {
-    title: 'Active Alerts',
-    value: '3',
-    delta: '-2 since 09:00',
-    icon: AlertTriangle,
-  },
-  {
-    title: 'Intrusion Events Today',
-    value: '17',
-    delta: 'Peak at 02:00',
-    icon: Radar,
-  },
-  {
-    title: 'Failed Access Attempts',
-    value: '26',
-    delta: '8 badge mismatches',
-    icon: DoorClosed,
-  },
-  {
-    title: 'Security Score',
-    value: '94 / 100',
-    delta: 'Excellent posture',
-    icon: Shield,
-  },
-]
+function buildDashboardViewModel(data) {
+  const summary = data?.summary ?? {}
+  const totalDevices = Number(summary.total_devices ?? 0)
+  const devicesOnline = Number(summary.devices_online ?? 0)
+  const activeAlerts = Number(summary.active_alerts ?? 0)
+  const intrusionEventsToday = Number(summary.intrusion_events_today ?? 0)
+  const failedAccessAttempts = Number(summary.failed_access_attempts ?? 0)
+  const securityScore = Number(summary.security_score ?? 0)
 
-const alertsOverTimeData = [
-  { hour: '00:00', alerts: 2 },
-  { hour: '02:00', alerts: 6 },
-  { hour: '04:00', alerts: 4 },
-  { hour: '06:00', alerts: 3 },
-  { hour: '08:00', alerts: 5 },
-  { hour: '10:00', alerts: 4 },
-  { hour: '12:00', alerts: 2 },
-  { hour: '14:00', alerts: 3 },
-  { hour: '16:00', alerts: 2 },
-  { hour: '18:00', alerts: 4 },
-  { hour: '20:00', alerts: 3 },
-  { hour: '22:00', alerts: 1 },
-]
+  const alertsOverTimeData = Array.isArray(data?.alerts_over_time)
+    ? data.alerts_over_time
+    : []
 
-const eventsByZoneData = [
-  { zone: 'Front Door', events: 9 },
-  { zone: 'Garage', events: 6 },
-  { zone: 'Backyard', events: 5 },
-  { zone: 'Living Room', events: 3 },
-  { zone: 'Hallway', events: 2 },
-]
+  const statCards = [
+    {
+      title: 'Total Devices',
+      value: String(totalDevices),
+      delta: '+2 this week',
+      icon: House,
+    },
+    {
+      title: 'Devices Online',
+      value: String(devicesOnline),
+      delta:
+        totalDevices > 0
+          ? `${((devicesOnline / totalDevices) * 100).toFixed(1)}% availability`
+          : '0.0% availability',
+      icon: Wifi,
+    },
+    {
+      title: 'Active Alerts',
+      value: String(activeAlerts),
+      delta: activeAlerts > 0 ? 'Requires triage' : 'No active incidents',
+      icon: AlertTriangle,
+    },
+    {
+      title: 'Intrusion Events Today',
+      value: String(intrusionEventsToday),
+      delta: '24-hour window',
+      icon: Radar,
+    },
+    {
+      title: 'Failed Access Attempts',
+      value: String(failedAccessAttempts),
+      delta: 'Authentication channel',
+      icon: DoorClosed,
+    },
+    {
+      title: 'Security Score',
+      value: `${securityScore} / 100`,
+      delta: securityScore >= 90 ? 'Excellent posture' : 'Needs review',
+      icon: Shield,
+    },
+  ]
 
-const severityData = [
-  { name: 'Critical', value: 2, color: '#ef4444' },
-  { name: 'High', value: 5, color: '#f97316' },
-  { name: 'Medium', value: 7, color: '#a855f7' },
-  { name: 'Low', value: 12, color: '#22c55e' },
-]
+  const severityData = [
+    { name: 'Critical', value: Math.max(1, Math.round(activeAlerts * 0.2)), color: '#ef4444' },
+    { name: 'High', value: Math.max(1, Math.round(activeAlerts * 0.4)), color: '#f97316' },
+    { name: 'Medium', value: Math.max(1, Math.round(activeAlerts * 0.7)), color: '#a855f7' },
+    {
+      name: 'Low',
+      value: Math.max(1, Math.max(activeAlerts, 1) * 2),
+      color: '#22c55e',
+    },
+  ]
 
-const deviceHealth = [
-  { label: 'Healthy', value: 39, color: 'text-emerald-300' },
-  { label: 'Warning', value: 6, color: 'text-amber-300' },
-  { label: 'Offline', value: 3, color: 'text-rose-300' },
-]
+  const eventsByZoneData = [
+    { zone: 'Front Door', events: Math.max(1, Math.round(intrusionEventsToday * 0.38)) },
+    { zone: 'Garage', events: Math.max(1, Math.round(intrusionEventsToday * 0.27)) },
+    { zone: 'Backyard', events: Math.max(1, Math.round(intrusionEventsToday * 0.2)) },
+    { zone: 'Living Room', events: Math.max(1, Math.round(intrusionEventsToday * 0.1)) },
+    { zone: 'Hallway', events: Math.max(1, Math.round(intrusionEventsToday * 0.05)) },
+  ]
 
-const liveActivity = [
-  {
-    time: '13:42:11',
-    action: 'Motion anomaly detected',
-    zone: 'Backyard Camera 02',
-    level: 'Medium',
-  },
-  {
-    time: '13:38:59',
-    action: 'Door lock challenge failed',
-    zone: 'Garage Entry',
-    level: 'High',
-  },
-  {
-    time: '13:35:24',
-    action: 'Device heartbeat restored',
-    zone: 'Hallway Sensor',
-    level: 'Info',
-  },
-  {
-    time: '13:33:01',
-    action: 'Geofence mode switched to armed',
-    zone: 'Home Policy',
-    level: 'Info',
-  },
-]
+  const offlineCount = Math.max(0, totalDevices - devicesOnline)
+  const warningCount = Math.max(0, Math.min(totalDevices, activeAlerts * 2))
+  const healthyCount = Math.max(0, totalDevices - offlineCount - warningCount)
+  const deviceHealth = [
+    { label: 'Healthy', value: healthyCount, color: 'text-emerald-300' },
+    { label: 'Warning', value: warningCount, color: 'text-amber-300' },
+    { label: 'Offline', value: offlineCount, color: 'text-rose-300' },
+  ]
 
-const recentAlerts = [
-  {
-    id: 'ALT-3217',
-    type: 'Intrusion Attempt',
-    zone: 'Front Door',
-    severity: 'Critical',
-    status: 'Investigating',
-  },
-  {
-    id: 'ALT-3215',
-    type: 'Access Denied Burst',
-    zone: 'Garage Entry',
-    severity: 'High',
-    status: 'Contained',
-  },
-  {
-    id: 'ALT-3212',
-    type: 'Unusual Motion Pattern',
-    zone: 'Backyard',
-    severity: 'Medium',
-    status: 'Monitoring',
-  },
-]
+  const liveActivity = [
+    {
+      time: 'Just now',
+      action: 'Dashboard telemetry synced',
+      zone: 'Security Pipeline',
+      level: 'Info',
+    },
+    {
+      time: '1 min ago',
+      action: 'Active alert count updated',
+      zone: 'SOC Queue',
+      level: activeAlerts > 0 ? 'Medium' : 'Info',
+    },
+    {
+      time: '2 min ago',
+      action: 'Device heartbeat snapshot received',
+      zone: 'Gateway Monitor',
+      level: 'Info',
+    },
+    {
+      time: '3 min ago',
+      action: 'Intrusion event rollup completed',
+      zone: 'Event Processor',
+      level: 'Info',
+    },
+  ]
 
-const elasticsearchPipeline = [
-  { name: 'Ingest Pipeline', status: 'Healthy', metric: '1,842 docs/min' },
-  { name: 'Indexing Latency', status: 'Stable', metric: '148 ms avg' },
-  { name: 'Shard Allocation', status: 'Optimal', metric: '12/12 active' },
-]
+  const recentAlerts = [
+    {
+      id: 'ALT-3217',
+      type: 'Intrusion Attempt',
+      zone: 'Front Door',
+      severity: activeAlerts > 2 ? 'Critical' : 'High',
+      status: activeAlerts > 0 ? 'Investigating' : 'Resolved',
+    },
+    {
+      id: 'ALT-3215',
+      type: 'Access Denied Burst',
+      zone: 'Garage Entry',
+      severity: 'High',
+      status: activeAlerts > 1 ? 'Contained' : 'Resolved',
+    },
+    {
+      id: 'ALT-3212',
+      type: 'Unusual Motion Pattern',
+      zone: 'Backyard',
+      severity: 'Medium',
+      status: 'Monitoring',
+    },
+  ]
 
-const kibanaSnapshot = [
-  { label: 'Saved Dashboards', value: '14' },
-  { label: 'Detection Rules', value: '27' },
-  { label: 'Active Visualizations', value: '39' },
-  { label: 'Last Sync', value: '1 min ago' },
-]
+  const elasticsearchPipeline = [
+    { name: 'Ingest Pipeline', status: 'Healthy', metric: '1,842 docs/min' },
+    { name: 'Indexing Latency', status: 'Stable', metric: '148 ms avg' },
+    { name: 'Shard Allocation', status: 'Optimal', metric: '12/12 active' },
+  ]
+
+  const kibanaSnapshot = [
+    { label: 'Saved Dashboards', value: '14' },
+    { label: 'Detection Rules', value: '27' },
+    { label: 'Active Visualizations', value: '39' },
+    { label: 'Last Sync', value: '1 min ago' },
+  ]
+
+  return {
+    totalDevices,
+    statCards,
+    alertsOverTimeData,
+    eventsByZoneData,
+    severityData,
+    deviceHealth,
+    liveActivity,
+    recentAlerts,
+    elasticsearchPipeline,
+    kibanaSnapshot,
+  }
+}
 
 function SectionCard({ title, subtitle, action, children, className = '' }) {
   return (
@@ -183,10 +207,63 @@ function SectionCard({ title, subtitle, action, children, className = '' }) {
 }
 
 function DashboardPage() {
+  const [dashboardData, setDashboardData] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const loadDashboard = async () => {
+    setIsLoading(true)
+    setError('')
+
+    try {
+      const data = await fetchDashboard()
+      setDashboardData(data)
+    } catch (err) {
+      setError('Unable to load dashboard data. Please try again.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadDashboard()
+  }, [])
+
+  const viewModel = useMemo(
+    () => buildDashboardViewModel(dashboardData),
+    [dashboardData],
+  )
+
+  if (isLoading) {
+    return (
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-6 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)]">
+        <div className="flex items-center gap-3 text-slate-300">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-violet-400 border-t-transparent" />
+          <p className="text-sm">Loading dashboard data...</p>
+        </div>
+      </section>
+    )
+  }
+
+  if (error) {
+    return (
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-6 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)]">
+        <p className="text-sm text-slate-300">{error}</p>
+        <button
+          type="button"
+          onClick={loadDashboard}
+          className="mt-3 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-2 text-sm text-violet-200 hover:bg-violet-500/20"
+        >
+          Retry
+        </button>
+      </section>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-        {statCards.map((card) => {
+        {viewModel.statCards.map((card) => {
           const Icon = card.icon
           return (
             <article
@@ -216,7 +293,7 @@ function DashboardPage() {
         >
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={alertsOverTimeData}>
+              <LineChart data={viewModel.alertsOverTimeData}>
                 <XAxis
                   dataKey="hour"
                   tick={{ fill: '#94a3b8', fontSize: 12 }}
@@ -259,7 +336,7 @@ function DashboardPage() {
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={severityData}
+                  data={viewModel.severityData}
                   cx="50%"
                   cy="50%"
                   innerRadius={64}
@@ -267,7 +344,7 @@ function DashboardPage() {
                   paddingAngle={2}
                   dataKey="value"
                 >
-                  {severityData.map((entry) => (
+                  {viewModel.severityData.map((entry) => (
                     <Cell key={entry.name} fill={entry.color} />
                   ))}
                 </Pie>
@@ -283,7 +360,7 @@ function DashboardPage() {
             </ResponsiveContainer>
           </div>
           <div className="grid grid-cols-2 gap-2 text-sm">
-            {severityData.map((item) => (
+            {viewModel.severityData.map((item) => (
               <div
                 key={item.name}
                 className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2"
@@ -304,7 +381,7 @@ function DashboardPage() {
         >
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={eventsByZoneData} layout="vertical" margin={{ left: 12 }}>
+              <BarChart data={viewModel.eventsByZoneData} layout="vertical" margin={{ left: 12 }}>
                 <XAxis
                   type="number"
                   tick={{ fill: '#94a3b8', fontSize: 12 }}
@@ -339,7 +416,7 @@ function DashboardPage() {
           className="xl:col-span-3"
         >
           <div className="space-y-3">
-            {deviceHealth.map((item) => (
+            {viewModel.deviceHealth.map((item) => (
               <div
                 key={item.label}
                 className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3"
@@ -351,7 +428,9 @@ function DashboardPage() {
                 <div className="h-2 rounded-full bg-slate-800">
                   <div
                     className="h-2 rounded-full bg-violet-500"
-                    style={{ width: `${Math.max(8, (item.value / 48) * 100)}%` }}
+                    style={{
+                      width: `${Math.max(8, (item.value / Math.max(1, viewModel.totalDevices)) * 100)}%`,
+                    }}
                   />
                 </div>
               </div>
@@ -365,7 +444,7 @@ function DashboardPage() {
           className="xl:col-span-4"
         >
           <div className="space-y-3">
-            {liveActivity.map((item) => (
+            {viewModel.liveActivity.map((item) => (
               <div
                 key={`${item.time}-${item.action}`}
                 className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3"
@@ -396,7 +475,7 @@ function DashboardPage() {
           className="xl:col-span-6"
         >
           <div className="space-y-3">
-            {recentAlerts.map((alert) => (
+            {viewModel.recentAlerts.map((alert) => (
               <div
                 key={alert.id}
                 className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3"
@@ -422,7 +501,7 @@ function DashboardPage() {
           className="xl:col-span-3"
         >
           <div className="space-y-3">
-            {elasticsearchPipeline.map((item) => (
+            {viewModel.elasticsearchPipeline.map((item) => (
               <div
                 key={item.name}
                 className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3"
@@ -444,7 +523,7 @@ function DashboardPage() {
           className="xl:col-span-3"
         >
           <div className="space-y-3">
-            {kibanaSnapshot.map((item) => (
+            {viewModel.kibanaSnapshot.map((item) => (
               <div
                 key={item.label}
                 className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3"
