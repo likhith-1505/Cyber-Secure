@@ -9,6 +9,7 @@ from app.api.routes.events import router as events_router
 from app.api.routes.integrations import router as integrations_router
 from app.api.routes.logs import router as logs_router
 from app.api.routes.monitoring import router as monitoring_router
+from app.api.routes.search import router as search_router
 from app.api.routes.settings import router as settings_router
 
 api_router = APIRouter(prefix="/api")
@@ -19,6 +20,7 @@ api_router.include_router(alerts_router)
 api_router.include_router(logs_router)
 api_router.include_router(events_router)
 api_router.include_router(analytics_router)
+api_router.include_router(search_router)
 api_router.include_router(monitoring_router)
 api_router.include_router(integrations_router)
 api_router.include_router(settings_router)

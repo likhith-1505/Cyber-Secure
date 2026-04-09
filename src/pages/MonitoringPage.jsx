@@ -22,6 +22,73 @@ import {
   YAxis,
 } from 'recharts'
 
+function StatusDot({ ok }) {
+  return (
+    <span
+      className={[
+        'inline-block h-2.5 w-2.5 rounded-full',
+        ok ? 'bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]' : 'bg-rose-400',
+      ].join(' ')}
+    />
+  )
+}
+
+function ElasticPipelineStatus({ pipeline }) {
+  if (!pipeline) {
+    return null
+  }
+
+  const statusRows = [
+    { label: 'Backend Reachable', ok: Boolean(pipeline.backend_reachable) },
+    { label: 'Elasticsearch Connected', ok: Boolean(pipeline.elasticsearch_reachable) },
+    { label: 'Indexing Active', ok: Boolean(pipeline.indexing_active) },
+    { label: 'Kibana Configured', ok: Boolean(pipeline.kibana_configured) },
+  ]
+
+  return (
+    <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 shadow-[0_10px_30px_rgba(15,23,42,0.35)]">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h2 className="text-base font-semibold text-slate-100">Elastic Pipeline Status</h2>
+          <p className="mt-1 text-sm text-slate-400">
+            Index: <span className="text-slate-200">{pipeline.elasticsearch_index || 'N/A'}</span>{' '}
+            • Cluster: <span className="text-slate-200">{pipeline.cluster_status || 'unknown'}</span>
+          </p>
+        </div>
+
+        {pipeline.kibana_url ? (
+          <a
+            href={pipeline.kibana_url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center justify-center rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-2 text-sm text-violet-200 transition hover:bg-violet-500/20"
+          >
+            Open Kibana
+          </a>
+        ) : null}
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {statusRows.map((item) => (
+          <div
+            key={item.label}
+            className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5"
+          >
+            <span className="text-xs text-slate-300">{item.label}</span>
+            <StatusDot ok={item.ok} />
+          </div>
+        ))}
+      </div>
+
+      {pipeline.error ? (
+        <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+          Elasticsearch message: {pipeline.error}
+        </p>
+      ) : null}
+    </section>
+  )
+}
+
 function getStatusBadgeClasses(status) {
   if (status === 'Healthy' || status === 'Operational' || status === 'Stable') {
     return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
@@ -86,6 +153,7 @@ function MonitoringPage() {
     ingestionTrend: [],
     healthPanels: [],
     operationalIncidents: [],
+    elasticPipeline: null,
   })
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -114,6 +182,7 @@ function MonitoringPage() {
         secondaryMetric: panel.secondary_metric,
       })),
       operationalIncidents: data.operational_incidents || [],
+      elasticPipeline: data.elastic_pipeline || null,
     }
   }
 
@@ -167,10 +236,13 @@ function MonitoringPage() {
     ingestionTrend,
     healthPanels,
     operationalIncidents,
+    elasticPipeline,
   } = monitoring
 
   return (
     <div className="space-y-6">
+      <ElasticPipelineStatus pipeline={elasticPipeline} />
+
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {summaryCards.map((card) => (
           <article

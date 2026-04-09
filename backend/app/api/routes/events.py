@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -10,6 +11,7 @@ from app.schemas import EventCreate
 from app.services import generate_alerts_for_event, index_event_to_elasticsearch
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 def infer_source_type(source_device: str) -> str:
@@ -49,11 +51,24 @@ def create_event(payload: EventCreate, db: Session = Depends(get_db)) -> dict[st
     db.commit()
     db.refresh(event)
 
-    index_event_to_elasticsearch(event)
+    indexing_result = index_event_to_elasticsearch(event)
+    if not bool(indexing_result.get("indexed", False)):
+        logger.warning(
+            "Event %s persisted to SQLite but Elasticsearch indexing was not successful: %s",
+            event.event_id,
+            indexing_result.get("message", "unknown reason"),
+        )
 
     return {
         "status": "success",
         "generated_alerts": len(generated_alerts),
+        "pipeline": {
+            "sqlite_persisted": True,
+            "elasticsearch_indexed": bool(indexing_result.get("indexed", False)),
+            "elasticsearch_status": indexing_result.get("status", "unknown"),
+            "elasticsearch_message": indexing_result.get("message", ""),
+            "elasticsearch_index": indexing_result.get("index"),
+        },
         "data": {
             "id": event.event_id,
             "event_type": event.event_type,

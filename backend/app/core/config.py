@@ -8,6 +8,10 @@ class ElasticsearchSettings:
     username: str | None
     password: str | None
     index_name: str
+    request_timeout: int
+    max_retries: int
+    verify_certs: bool
+    kibana_url: str
 
 
 def _env(name: str, default: str = "") -> str:
@@ -18,10 +22,31 @@ def _optional(value: str) -> str | None:
     return value if value else None
 
 
+def _env_int(name: str, default: int) -> int:
+    value = _env(name)
+    if not value:
+        return default
+    try:
+        return int(value)
+    except ValueError:
+        return default
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    value = _env(name)
+    if not value:
+        return default
+    return value.lower() in {"1", "true", "yes", "on"}
+
+
 def get_elasticsearch_settings() -> ElasticsearchSettings:
     return ElasticsearchSettings(
         url=_env("ELASTICSEARCH_URL"),
         username=_optional(_env("ELASTICSEARCH_USERNAME")),
         password=_optional(_env("ELASTICSEARCH_PASSWORD")),
         index_name=_env("ELASTICSEARCH_INDEX", "home-intrusion-events"),
+        request_timeout=_env_int("ELASTICSEARCH_REQUEST_TIMEOUT", 8),
+        max_retries=_env_int("ELASTICSEARCH_MAX_RETRIES", 2),
+        verify_certs=_env_bool("ELASTICSEARCH_VERIFY_CERTS", False),
+        kibana_url=_env("KIBANA_URL", "http://localhost:5601"),
     )

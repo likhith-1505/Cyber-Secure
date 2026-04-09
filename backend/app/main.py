@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
+from app.services import check_elasticsearch_health, get_pipeline_info
 from app.db.init_db import init_db
 
 app = FastAPI(
@@ -41,8 +42,21 @@ def read_root() -> dict[str, str]:
 
 
 @app.get("/health")
-def health_check() -> dict[str, str]:
+def health_check() -> dict[str, object]:
+    elastic = check_elasticsearch_health()
+    pipeline = get_pipeline_info()
+
     return {
         "backend": "ok",
         "status": "healthy",
+        "elasticsearch": {
+            "configured": bool(elastic.get("configured", False)),
+            "reachable": bool(elastic.get("reachable", False)),
+            "index_exists": bool(elastic.get("index_exists", False)),
+            "cluster_status": elastic.get("cluster_status", "unknown"),
+        },
+        "kibana": {
+            "configured": bool(pipeline.get("kibana_url")),
+            "url": pipeline.get("kibana_url"),
+        },
     }

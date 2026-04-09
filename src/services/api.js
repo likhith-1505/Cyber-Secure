@@ -105,6 +105,16 @@ export async function fetchMonitoring() {
   return payload.data
 }
 
+export async function fetchElasticHealth() {
+  const payload = await apiGet('/api/monitoring/elastic-health')
+
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid elastic health response format')
+  }
+
+  return payload.data
+}
+
 export async function fetchIntegrations() {
   const payload = await apiGet('/api/integrations')
 
@@ -113,6 +123,53 @@ export async function fetchIntegrations() {
   }
 
   return payload.data
+}
+
+export async function fetchElasticIntegrationInfo() {
+  const payload = await apiGet('/api/integrations/elastic')
+
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid elastic integration response format')
+  }
+
+  return payload.data
+}
+
+export async function fetchElasticsearchSummary() {
+  const payload = await apiGet('/api/analytics/elasticsearch/summary')
+
+  if (!payload || (payload.status !== 'success' && payload.status !== 'error')) {
+    throw new Error('Invalid elasticsearch summary response format')
+  }
+
+  return payload
+}
+
+export async function fetchElasticsearchRecent(size = 20) {
+  const payload = await apiGet(`/api/analytics/elasticsearch/recent?size=${size}`)
+
+  if (!payload || (payload.status !== 'success' && payload.status !== 'error')) {
+    throw new Error('Invalid elasticsearch recent response format')
+  }
+
+  return payload
+}
+
+export async function searchEvents(params = {}) {
+  const query = new URLSearchParams()
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      query.set(key, String(value))
+    }
+  })
+
+  const payload = await apiGet(`/api/search/events?${query.toString()}`)
+
+  if (!payload || (payload.status !== 'success' && payload.status !== 'error')) {
+    throw new Error('Invalid event search response format')
+  }
+
+  return payload
 }
 
 export async function fetchSettings() {

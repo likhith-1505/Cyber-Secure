@@ -9,7 +9,7 @@ import {
   Settings,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { fetchIntegrations } from '../services/api'
+import { fetchElasticIntegrationInfo, fetchIntegrations } from '../services/api'
 
 function getStatusChipClasses(status) {
   if (status === 'Connected') {
@@ -41,6 +41,7 @@ function getHealthChipClasses(health) {
 
 function IntegrationsPage() {
   const [integrations, setIntegrations] = useState([])
+  const [elasticInfo, setElasticInfo] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -71,8 +72,12 @@ function IntegrationsPage() {
     setError('')
 
     try {
-      const payload = await fetchIntegrations()
+      const [payload, elasticPayload] = await Promise.all([
+        fetchIntegrations(),
+        fetchElasticIntegrationInfo(),
+      ])
       setIntegrations(normalizeIntegrations(payload))
+      setElasticInfo(elasticPayload)
     } catch (_err) {
       setError('Unable to load integrations. Please try again.')
     } finally {
@@ -122,11 +127,57 @@ function IntegrationsPage() {
             </p>
           </div>
 
-          <span className="inline-flex items-center gap-2 rounded-xl border border-violet-500/35 bg-violet-500/10 px-3 py-2 text-xs text-violet-200">
-            <Database size={14} />
-            Elasticsearch + Kibana active
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={[
+                'inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs',
+                elasticInfo?.elasticsearch_connected
+                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                  : 'border-amber-500/35 bg-amber-500/10 text-amber-200',
+              ].join(' ')}
+            >
+              <Database size={14} />
+              {elasticInfo?.elasticsearch_connected ? 'Elasticsearch Connected' : 'Elastic Disconnected'}
+            </span>
+
+            {elasticInfo?.kibana_url ? (
+              <a
+                href={elasticInfo.kibana_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl border border-violet-500/35 bg-violet-500/10 px-3 py-2 text-xs text-violet-200 transition hover:bg-violet-500/20"
+              >
+                <Radar size={14} />
+                Open Kibana
+              </a>
+            ) : null}
+          </div>
         </div>
+
+        {elasticInfo ? (
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5">
+              <p className="text-xs text-slate-400">Elasticsearch Index</p>
+              <p className="mt-1 text-sm font-medium text-slate-100">
+                {elasticInfo.elasticsearch_index || 'N/A'}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5">
+              <p className="text-xs text-slate-400">Cluster Status</p>
+              <p className="mt-1 text-sm font-medium text-slate-100">
+                {elasticInfo.cluster_status || 'unknown'}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5">
+              <p className="text-xs text-slate-400">Pipeline</p>
+              <p className="mt-1 text-sm font-medium text-slate-100">
+                {elasticInfo.index_exists ? 'Pipeline Active' : 'Waiting for Index'}
+              </p>
+            </div>
+          </div>
+        ) : null}
       </section>
 
       <section className="grid gap-4 xl:grid-cols-2">
