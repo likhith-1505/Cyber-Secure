@@ -20,4 +20,14 @@ export async function fetchDashboard() {
   return payload.data
 }
 
+export async function fetchDevices() {
+  const payload = await apiGet('/api/devices')
+
+  if (!payload || payload.status !== 'success' || !Array.isArray(payload.data)) {
+    throw new Error('Invalid devices response format')
+  }
+
+  return payload.data
+}
+
 export { API_BASE_URL }

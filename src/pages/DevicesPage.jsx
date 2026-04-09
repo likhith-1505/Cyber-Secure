@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Camera, Cpu, Radio, Router, ShieldCheck, WifiOff } from 'lucide-react'
+import { fetchDevices } from '../services/api'
 
 const deviceTypes = [
   'All',
@@ -14,112 +15,21 @@ const deviceTypes = [
 const statusFilters = ['All', 'Online', 'Offline']
 const securityFilters = ['All', 'Secure', 'Warning', 'Critical']
 
-const devices = [
-  {
-    id: 'DEV-1001',
-    name: 'Front Door Camera',
-    type: 'Camera',
-    location: 'Front Door',
-    status: 'Online',
-    lastSeen: '10 sec ago',
-    securityState: 'Secure',
-    battery: 92,
-    signal: 88,
-    health: 94,
-    telemetryState: 'Indexed',
-  },
-  {
-    id: 'DEV-1002',
-    name: 'Living Room Motion Sensor',
-    type: 'Motion Sensor',
-    location: 'Living Room',
-    status: 'Online',
-    lastSeen: '27 sec ago',
-    securityState: 'Secure',
-    battery: 81,
-    signal: 77,
-    health: 87,
-    telemetryState: 'Indexed',
-  },
-  {
-    id: 'DEV-1003',
-    name: 'Backyard Camera',
-    type: 'Camera',
-    location: 'Backyard',
-    status: 'Online',
-    lastSeen: '15 sec ago',
-    securityState: 'Warning',
-    battery: 69,
-    signal: 71,
-    health: 72,
-    telemetryState: 'Delayed',
-  },
-  {
-    id: 'DEV-1004',
-    name: 'Main Door Smart Lock',
-    type: 'Smart Lock',
-    location: 'Main Door',
-    status: 'Online',
-    lastSeen: '31 sec ago',
-    securityState: 'Warning',
-    battery: 54,
-    signal: 79,
-    health: 74,
-    telemetryState: 'Indexed',
-  },
-  {
-    id: 'DEV-1005',
-    name: 'Garage Door Sensor',
-    type: 'Door Sensor',
-    location: 'Garage',
-    status: 'Offline',
-    lastSeen: '8 min ago',
-    securityState: 'Critical',
-    battery: 13,
-    signal: 0,
-    health: 25,
-    telemetryState: 'Paused',
-  },
-  {
-    id: 'DEV-1006',
-    name: 'Home Security Gateway',
-    type: 'Gateway',
-    location: 'Utility Closet',
-    status: 'Online',
-    lastSeen: '4 sec ago',
-    securityState: 'Secure',
-    battery: null,
-    signal: 96,
-    health: 93,
-    telemetryState: 'Indexed',
-  },
-  {
-    id: 'DEV-1007',
-    name: 'Bedroom Motion Sensor',
-    type: 'Motion Sensor',
-    location: 'Bedroom',
-    status: 'Online',
-    lastSeen: '41 sec ago',
-    securityState: 'Secure',
-    battery: 76,
-    signal: 84,
-    health: 89,
-    telemetryState: 'Indexed',
-  },
-  {
-    id: 'DEV-1008',
-    name: 'Edge Event Collector',
-    type: 'Collector',
-    location: 'Networking Rack',
-    status: 'Online',
-    lastSeen: '6 sec ago',
-    securityState: 'Secure',
-    battery: null,
-    signal: 91,
-    health: 95,
-    telemetryState: 'Indexed',
-  },
-]
+function normalizeDevices(data) {
+  return data.map((device) => ({
+    id: device.id,
+    name: device.name,
+    type: device.type,
+    location: device.location,
+    status: device.status,
+    lastSeen: device.last_seen,
+    securityState: device.security_state,
+    battery: device.battery,
+    signal: device.signal,
+    health: device.health,
+    telemetryState: device.telemetry_state,
+  }))
+}
 
 function getTypeIcon(type) {
   switch (type) {
@@ -170,10 +80,31 @@ function MetricBar({ label, value, accent }) {
 }
 
 function DevicesPage() {
+  const [devices, setDevices] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
   const [securityFilter, setSecurityFilter] = useState('All')
+
+  const loadDevices = async () => {
+    setIsLoading(true)
+    setError('')
+
+    try {
+      const response = await fetchDevices()
+      setDevices(normalizeDevices(response))
+    } catch (_err) {
+      setError('Unable to load devices data. Please try again.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadDevices()
+  }, [])
 
   const filteredDevices = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -193,6 +124,32 @@ function DevicesPage() {
       return matchesSearch && matchesType && matchesStatus && matchesSecurity
     })
   }, [search, typeFilter, statusFilter, securityFilter])
+
+  if (isLoading) {
+    return (
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-6 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)]">
+        <div className="flex items-center gap-3 text-slate-300">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-violet-400 border-t-transparent" />
+          <p className="text-sm">Loading devices data...</p>
+        </div>
+      </section>
+    )
+  }
+
+  if (error) {
+    return (
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-6 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)]">
+        <p className="text-sm text-slate-300">{error}</p>
+        <button
+          type="button"
+          onClick={loadDevices}
+          className="mt-3 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-2 text-sm text-violet-200 hover:bg-violet-500/20"
+        >
+          Retry
+        </button>
+      </section>
+    )
+  }
 
   return (
     <div className="space-y-6">
