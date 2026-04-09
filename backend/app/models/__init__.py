@@ -1,5 +1,7 @@
 from app.models.alert import Alert
 from app.models.device import Device
 from app.models.event import Event
+from app.models.notification_clear import NotificationClear
+from app.models.notification_read import NotificationRead
 
-__all__ = ["Alert", "Device", "Event"]
+__all__ = ["Alert", "Device", "Event", "NotificationClear", "NotificationRead"]

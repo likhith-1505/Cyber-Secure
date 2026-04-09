@@ -1,10 +1,123 @@
 import { Bell, Menu } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { pageTitles } from '../../config/navigation'
+import {
+  clearAllNotifications,
+  fetchNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  subscribeSecurityDataChanged,
+} from '../../services/api'
+
+
+function getSeverityClasses(severity) {
+  if (severity === 'Critical') {
+    return 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+  }
+  if (severity === 'High') {
+    return 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+  }
+  if (severity === 'Medium') {
+    return 'border-violet-500/40 bg-violet-500/10 text-violet-200'
+  }
+  if (severity === 'Low') {
+    return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+  }
+  return 'border-slate-500/35 bg-slate-500/10 text-slate-200'
+}
 
 function TopHeader({ onOpenMenu }) {
   const location = useLocation()
   const currentTitle = pageTitles[location.pathname] ?? 'Dashboard'
+  const [isOpen, setIsOpen] = useState(false)
+  const [notifications, setNotifications] = useState([])
+  const [unread, setUnread] = useState(0)
+  const [isLoading, setIsLoading] = useState(false)
+  const [isActionLoading, setIsActionLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  const loadNotifications = async () => {
+    setIsLoading(true)
+    setError('')
+    try {
+      const payload = await fetchNotifications(30)
+      setNotifications(payload.notifications)
+      setUnread(payload.unread)
+    } catch (_err) {
+      setError('Unable to load notifications')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleOpenNotifications = async () => {
+    setIsOpen((prev) => !prev)
+    if (!isOpen) {
+      await loadNotifications()
+    }
+  }
+
+  const handleMarkRead = async (notificationId) => {
+    try {
+      await markNotificationRead(notificationId)
+      setNotifications((prev) =>
+        prev.map((item) =>
+          item.id === notificationId
+            ? {
+                ...item,
+                read: true,
+              }
+            : item,
+        ),
+      )
+      setUnread((prev) => Math.max(0, prev - 1))
+    } catch (_err) {
+      // Keep current panel state on mark-read failure.
+    }
+  }
+
+  const handleMarkAllRead = async () => {
+    setIsActionLoading(true)
+    try {
+      await markAllNotificationsRead()
+      await loadNotifications()
+    } catch (_err) {
+      setError('Unable to mark all notifications as read')
+    } finally {
+      setIsActionLoading(false)
+    }
+  }
+
+  const handleClearAll = async () => {
+    setIsActionLoading(true)
+    try {
+      await clearAllNotifications()
+      await loadNotifications()
+    } catch (_err) {
+      setError('Unable to clear notifications')
+    } finally {
+      setIsActionLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadNotifications()
+  }, [])
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      loadNotifications()
+    }, 15000)
+
+    return () => window.clearInterval(id)
+  }, [])
+
+  useEffect(() => {
+    return subscribeSecurityDataChanged(() => {
+      loadNotifications()
+    })
+  }, [])
 
   return (
     <header className="sticky top-0 z-20 border-b border-slate-800/90 bg-slate-950/70 px-4 py-3 backdrop-blur md:px-8">
@@ -26,13 +139,115 @@ function TopHeader({ onOpenMenu }) {
           </div>
         </div>
 
-        <button
-          type="button"
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-300 hover:border-violet-500/50 hover:text-slate-100"
-        >
-          <Bell size={16} />
-          Notifications
-        </button>
+        <div className="relative">
+          <button
+            type="button"
+            onClick={handleOpenNotifications}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-300 hover:border-violet-500/50 hover:text-slate-100"
+          >
+            <span className="relative inline-flex">
+              <Bell size={16} />
+              {unread > 0 ? (
+                <span className="absolute -right-1.5 -top-1.5 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white">
+                  {unread > 99 ? '99+' : unread}
+                </span>
+              ) : null}
+            </span>
+            Notifications
+          </button>
+
+          {isOpen ? (
+            <div className="absolute right-0 z-30 mt-2 w-[360px] rounded-2xl border border-slate-800 bg-slate-950/95 p-3 shadow-[0_20px_45px_rgba(2,6,23,0.65)]">
+              <div className="mb-3 flex items-center justify-between">
+                <p className="text-sm font-semibold text-slate-100">Security Notifications</p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleMarkAllRead}
+                    disabled={isActionLoading || notifications.length === 0 || unread === 0}
+                    className="text-xs text-violet-200 hover:text-violet-100 disabled:cursor-not-allowed disabled:text-slate-600"
+                  >
+                    Mark all as read
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearAll}
+                    disabled={isActionLoading || notifications.length === 0}
+                    className="text-xs text-rose-300 hover:text-rose-200 disabled:cursor-not-allowed disabled:text-slate-600"
+                  >
+                    Clear all
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsOpen(false)}
+                    className="text-xs text-slate-400 hover:text-slate-200"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+
+              {isLoading ? (
+                <p className="py-5 text-center text-xs text-slate-400">Loading notifications...</p>
+              ) : error ? (
+                <p className="py-5 text-center text-xs text-rose-300">{error}</p>
+              ) : notifications.length === 0 ? (
+                <p className="py-5 text-center text-xs text-slate-400">No notifications yet.</p>
+              ) : (
+                <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+                  {notifications.map((item) => (
+                    <article
+                      key={item.id}
+                      onClick={() => {
+                        if (!item.read) {
+                          handleMarkRead(item.id)
+                        }
+                      }}
+                      className={[
+                        'rounded-xl border bg-slate-900/70 px-3 py-2.5',
+                        item.read ? 'border-slate-800' : 'border-violet-500/30',
+                        item.read ? '' : 'cursor-pointer',
+                      ].join(' ')}
+                    >
+                      <div className="mb-1 flex items-start justify-between gap-2">
+                        <p className="text-sm font-medium text-slate-100">{item.title}</p>
+                        <span
+                          className={[
+                            'rounded-full border px-2 py-0.5 text-[10px]',
+                            getSeverityClasses(item.severity),
+                          ].join(' ')}
+                        >
+                          {item.severity}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300">{item.message}</p>
+                      <div className="mt-2 flex items-center justify-between">
+                        <p className="text-[11px] text-slate-400">{item.timestamp}</p>
+                        {item.read ? (
+                          <span className="text-[11px] text-slate-500">Read</span>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] text-violet-200">Unread</span>
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                handleMarkRead(item.id)
+                              }}
+                              className="rounded-md border border-violet-500/35 bg-violet-500/10 px-2 py-1 text-[11px] text-violet-200 hover:bg-violet-500/20"
+                            >
+                              Mark read
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
       </div>
     </header>
   )

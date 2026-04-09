@@ -185,6 +185,60 @@ export async function fetchSettings() {
   return payload.data
 }
 
+export async function fetchNotifications(limit = 30) {
+  const payload = await apiGet(`/api/notifications?limit=${limit}`)
+
+  if (!payload || payload.status !== 'success' || !Array.isArray(payload.data)) {
+    throw new Error('Invalid notifications response format')
+  }
+
+  return {
+    notifications: payload.data,
+    unread: Number(payload.unread || 0),
+    total: Number(payload.total || payload.data.length),
+  }
+}
+
+export async function markNotificationRead(notificationId) {
+  const payload = await apiPatch(
+    `/api/notifications/${encodeURIComponent(notificationId)}/read`,
+    {},
+  )
+
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid mark notification read response format')
+  }
+
+  return payload.data
+}
+
+export async function markAllNotificationsRead() {
+  const payload = await apiPatch('/api/notifications/read-all', {})
+
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid mark all notifications read response format')
+  }
+
+  return payload.data
+}
+
+export async function clearAllNotifications() {
+  const response = await fetch(`${API_BASE_URL}/api/notifications/clear-all`, {
+    method: 'DELETE',
+  })
+
+  if (!response.ok) {
+    throw new Error(`Request failed with status ${response.status}`)
+  }
+
+  const payload = await response.json()
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid clear all notifications response format')
+  }
+
+  return payload.data
+}
+
 export async function fetchAbout() {
   const payload = await apiGet('/api/about')
 
