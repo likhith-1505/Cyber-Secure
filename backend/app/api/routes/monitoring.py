@@ -44,6 +44,19 @@ def _relative_time(value: datetime | None, now: datetime) -> str:
     return timestamp.strftime("%Y-%m-%d %H:%M")
 
 
+def _kibana_panel_status(value: str) -> str:
+    normalized = (value or "").strip().lower()
+    if normalized == "connected":
+        return "Connected"
+    if normalized == "reachable":
+        return "Reachable"
+    if normalized == "configured_unverified":
+        return "Configured (Unverified)"
+    if normalized == "error":
+        return "Error"
+    return "Disconnected"
+
+
 @router.get("/monitoring")
 def get_monitoring(db: Session = Depends(get_db)):
     now = datetime.now(timezone.utc)
@@ -73,6 +86,9 @@ def get_monitoring(db: Session = Depends(get_db)):
 
     elastic = check_elasticsearch_health()
     pipeline = get_pipeline_info()
+    kibana_status = str(elastic.get("kibana_status", "disconnected"))
+    kibana_connected = kibana_status == "connected"
+    kibana_reachable = kibana_status in {"connected", "reachable"}
 
     summary_cards = [
         {
@@ -161,12 +177,10 @@ def get_monitoring(db: Session = Depends(get_db)):
         {
             "title": "Kibana Sync/Availability Status",
             "icon": "Server",
-            "status": "Unverified" if bool(pipeline.get("kibana_url")) else "Not Configured",
-            "uptime": "Configured (reachability unverified)"
-            if bool(pipeline.get("kibana_url"))
-            else "Not configured",
+            "status": _kibana_panel_status(kibana_status),
+            "uptime": "Reachable" if kibana_reachable else "Unavailable",
             "primary_metric": str(pipeline.get("kibana_url") or "KIBANA_URL not set"),
-            "secondary_metric": "Uses Elasticsearch index telemetry",
+            "secondary_metric": "Connected to Kibana API" if kibana_connected else "Kibana API not confirmed",
         },
     ]
 
@@ -221,14 +235,14 @@ def get_monitoring(db: Session = Depends(get_db)):
                 "indexing_active": bool(elastic.get("reachable", False))
                 and bool(elastic.get("index_exists", False)),
                 "kibana_configured": bool(pipeline.get("kibana_url")),
-                "kibana_status": "unverified"
-                if bool(pipeline.get("kibana_url"))
-                else "not_configured",
+                "kibana_reachable": kibana_reachable,
+                "kibana_status": kibana_status,
                 "kibana_url": pipeline.get("kibana_url"),
                 "elasticsearch_index": pipeline.get("elasticsearch_index"),
                 "cluster_status": elastic.get("cluster_status", "unknown"),
                 "last_indexed_event_timestamp": elastic.get("last_indexed_event_timestamp"),
                 "error": elastic.get("error"),
+                "kibana_error": elastic.get("kibana", {}).get("error") if isinstance(elastic.get("kibana"), dict) else None,
             },
         },
     }
@@ -250,9 +264,8 @@ def get_elastic_health() -> dict[str, object]:
             "last_indexed_event_timestamp": elastic.get("last_indexed_event_timestamp"),
             "pipeline": pipeline,
             "kibana_configured": bool(pipeline.get("kibana_url")),
-            "kibana_status": "unverified"
-            if bool(pipeline.get("kibana_url"))
-            else "not_configured",
+            "kibana_reachable": bool(elastic.get("kibana_reachable", False)),
+            "kibana_status": elastic.get("kibana_status", "disconnected"),
             "kibana_url": pipeline.get("kibana_url"),
         },
     }
@@ -274,9 +287,8 @@ def get_pipeline_status() -> dict[str, object]:
             "elasticsearch_connected": bool(elastic.get("reachable", False)),
             "index_name": pipeline.get("elasticsearch_index"),
             "last_indexed_event_timestamp": elastic.get("last_indexed_event_timestamp"),
-            "kibana_status": "unverified"
-            if bool(pipeline.get("kibana_url"))
-            else "not_configured",
+            "kibana_reachable": bool(elastic.get("kibana_reachable", False)),
+            "kibana_status": elastic.get("kibana_status", "disconnected"),
             "kibana_url": pipeline.get("kibana_url"),
         },
     }

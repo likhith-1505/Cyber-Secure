@@ -647,12 +647,21 @@ function DashboardPage() {
               </div>
             ))}
             {viewModel.kibanaStatusNote ? (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+              <div
+                className={[
+                  'rounded-xl px-4 py-3 text-sm',
+                  viewModel.kibanaStatusNote.status === 'connected' || viewModel.kibanaStatusNote.status === 'reachable'
+                    ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                    : viewModel.kibanaStatusNote.status === 'error'
+                      ? 'border border-rose-500/30 bg-rose-500/10 text-rose-200'
+                      : 'border border-amber-500/30 bg-amber-500/10 text-amber-200',
+                ].join(' ')}
+              >
                 <div className="mb-1 flex items-center gap-2">
                   <BadgeCheck size={15} />
                   <span className="font-medium">{viewModel.kibanaStatusNote.title}</span>
                 </div>
-                <p className="text-xs text-amber-100/80">{viewModel.kibanaStatusNote.detail}</p>
+                <p className="text-xs opacity-90">{viewModel.kibanaStatusNote.detail}</p>
               </div>
             ) : null}
             {viewModel.kibanaSnapshot.length === 0 ? (

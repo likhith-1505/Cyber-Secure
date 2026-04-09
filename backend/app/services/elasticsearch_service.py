@@ -1,8 +1,13 @@
 import logging
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
+import json
+import ssl
 from time import sleep
 from typing import Callable
+from urllib import error as url_error
+from urllib import request as url_request
+from urllib.parse import urljoin
 
 from elasticsearch import Elasticsearch
 
@@ -71,12 +76,109 @@ def get_pipeline_info() -> dict[str, object]:
         "elasticsearch_url": settings.url,
         "elasticsearch_index": settings.index_name,
         "kibana_url": settings.kibana_url,
+        "kibana_verify_certs": settings.kibana_verify_certs,
     }
+
+
+def _build_kibana_status_url(base_url: str) -> str:
+    normalized = (base_url or "").strip()
+    if not normalized:
+        return ""
+    if not normalized.endswith("/"):
+        normalized = f"{normalized}/"
+    return urljoin(normalized, "api/status")
+
+
+def check_kibana_health(settings: ElasticsearchSettings | None = None) -> dict[str, object]:
+    cfg = settings or get_elasticsearch_settings()
+
+    status: dict[str, object] = {
+        "configured": bool(cfg.kibana_url),
+        "url": cfg.kibana_url,
+        "status": "disconnected",
+        "reachable": False,
+        "http_status": None,
+        "verify_certs": cfg.kibana_verify_certs,
+        "error": None,
+    }
+
+    if not cfg.kibana_url:
+        return status
+
+    probe_url = _build_kibana_status_url(cfg.kibana_url)
+    if not probe_url:
+        status["status"] = "error"
+        status["error"] = "Invalid KIBANA_URL"
+        return status
+
+    ssl_context = None
+    if probe_url.lower().startswith("https://"):
+        if cfg.kibana_verify_certs:
+            ssl_context = ssl.create_default_context()
+        else:
+            ssl_context = ssl._create_unverified_context()  # noqa: SLF001
+
+    request = url_request.Request(
+        probe_url,
+        method="GET",
+        headers={"Accept": "application/json"},
+    )
+
+    try:
+        with url_request.urlopen(  # noqa: S310
+            request,
+            timeout=cfg.kibana_request_timeout,
+            context=ssl_context,
+        ) as response:
+            http_status = int(getattr(response, "status", 0) or 0)
+            status["http_status"] = http_status
+
+            payload = response.read().decode("utf-8", errors="ignore")
+            parsed = json.loads(payload) if payload else {}
+            version = parsed.get("version") if isinstance(parsed, dict) else None
+
+            status["reachable"] = True
+            if http_status == 200 and version is not None:
+                status["status"] = "connected"
+            else:
+                status["status"] = "reachable"
+
+    except url_error.HTTPError as exc:
+        status["http_status"] = exc.code
+        status["reachable"] = True
+        if exc.code in {401, 403, 302, 303, 307, 308}:
+            status["status"] = "reachable"
+        else:
+            status["status"] = "error"
+            status["error"] = f"Kibana returned HTTP {exc.code}"
+    except ssl.SSLCertVerificationError as exc:
+        status["status"] = "configured_unverified"
+        status["error"] = str(exc)
+    except ssl.SSLError as exc:
+        status["status"] = "error"
+        status["error"] = str(exc)
+    except url_error.URLError as exc:
+        reason = getattr(exc, "reason", exc)
+        if isinstance(reason, ssl.SSLCertVerificationError):
+            status["status"] = "configured_unverified"
+            status["error"] = str(reason)
+        elif isinstance(reason, TimeoutError):
+            status["status"] = "disconnected"
+            status["error"] = "Kibana request timed out"
+        else:
+            status["status"] = "disconnected"
+            status["error"] = str(reason)
+    except Exception as exc:  # noqa: BLE001
+        status["status"] = "error"
+        status["error"] = str(exc)
+
+    return status
 
 
 def check_elasticsearch_health() -> dict[str, object]:
     settings = get_elasticsearch_settings()
     client = get_client(settings)
+    kibana = check_kibana_health(settings)
 
     status = {
         "configured": bool(settings.url),
@@ -87,6 +189,10 @@ def check_elasticsearch_health() -> dict[str, object]:
         "index_name": settings.index_name,
         "last_indexed_event_timestamp": None,
         "error": None,
+        "kibana": kibana,
+        "kibana_status": kibana.get("status", "disconnected"),
+        "kibana_reachable": bool(kibana.get("reachable", False)),
+        "kibana_url": kibana.get("url"),
     }
 
     if client is None:

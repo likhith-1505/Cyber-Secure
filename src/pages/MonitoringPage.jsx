@@ -42,7 +42,7 @@ function ElasticPipelineStatus({ pipeline }) {
     { label: 'Backend Connected', ok: Boolean(pipeline.backend_reachable) },
     { label: 'Elasticsearch Connected', ok: Boolean(pipeline.elasticsearch_reachable) },
     { label: 'Indexing Active', ok: Boolean(pipeline.indexing_active) },
-    { label: 'Kibana Configured', ok: Boolean(pipeline.kibana_configured) },
+    { label: 'Kibana Reachable', ok: Boolean(pipeline.kibana_reachable) },
   ]
 
   return (
@@ -85,6 +85,12 @@ function ElasticPipelineStatus({ pipeline }) {
         ))}
       </div>
 
+      {pipeline.kibana_error ? (
+        <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+          Kibana message: {pipeline.kibana_error}
+        </p>
+      ) : null}
+
       {pipeline.error ? (
         <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
           Elasticsearch message: {pipeline.error}
@@ -101,6 +107,18 @@ function getStatusBadgeClasses(status) {
 
   if (status === 'Warning' || status === 'Monitoring') {
     return 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+  }
+
+  if (status === 'Connected' || status === 'Reachable') {
+    return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+  }
+
+  if (status === 'Configured (Unverified)' || status === 'Disconnected' || status === 'Unknown') {
+    return 'border-slate-500/35 bg-slate-500/10 text-slate-200'
+  }
+
+  if (status === 'Error') {
+    return 'border-rose-500/35 bg-rose-500/10 text-rose-200'
   }
 
   if (status === 'Unverified' || status === 'Not Configured' || status === 'Unknown') {

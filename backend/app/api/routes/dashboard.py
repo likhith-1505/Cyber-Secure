@@ -84,6 +84,19 @@ def _is_failed_access_event(event_type: str) -> bool:
     return any(token in normalized for token in FAILED_ACCESS_EVENT_HINTS)
 
 
+def _kibana_status_display(value: str) -> str:
+    normalized = (value or "").strip().lower()
+    if normalized == "connected":
+        return "Connected"
+    if normalized == "reachable":
+        return "Reachable"
+    if normalized == "configured_unverified":
+        return "Configured (Unverified)"
+    if normalized == "error":
+        return "Error"
+    return "Disconnected"
+
+
 @router.get("/dashboard")
 def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
     now = datetime.now(timezone.utc)
@@ -261,6 +274,7 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
     pipeline_info = get_pipeline_info()
     elastic_health = check_elasticsearch_health()
     elastic_summary = elasticsearch_summary()
+    kibana_status = str(elastic_health.get("kibana_status", "disconnected"))
 
     total_indexed_docs = 0
     if elastic_summary.get("status") == "success":
@@ -296,8 +310,8 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
     kibana_configured = bool(pipeline_info.get("kibana_url"))
     kibana_snapshot = [
         {
-            "label": "Kibana Configured",
-            "value": "Yes" if kibana_configured else "No",
+            "label": "Kibana Status",
+            "value": _kibana_status_display(kibana_status),
         },
         {
             "label": "Kibana URL",
@@ -317,14 +331,42 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
         },
     ]
 
-    kibana_status_note = {
-        "title": "Kibana configured (reachability unverified)"
-        if kibana_configured
-        else "Kibana not configured",
-        "detail": "Kibana URL is configured, but backend does not verify runtime reachability."
-        if kibana_configured
-        else "Set KIBANA_URL to enable direct analytics links",
-    }
+    if kibana_status == "connected":
+        kibana_status_note = {
+            "status": "connected",
+            "title": "Kibana connected",
+            "detail": "Backend successfully reached Kibana API over the configured URL.",
+        }
+    elif kibana_status == "reachable":
+        kibana_status_note = {
+            "status": "reachable",
+            "title": "Kibana reachable",
+            "detail": "Kibana endpoint is reachable, but API identity could not be fully confirmed.",
+        }
+    elif kibana_status == "configured_unverified":
+        kibana_status_note = {
+            "status": "configured_unverified",
+            "title": "Kibana configured (TLS unverified)",
+            "detail": "Kibana URL is configured, but TLS certificate verification did not pass.",
+        }
+    elif kibana_status == "error":
+        kibana_status_note = {
+            "status": "error",
+            "title": "Kibana check error",
+            "detail": str(elastic_health.get("kibana", {}).get("error") or "Unexpected Kibana check error"),
+        }
+    elif kibana_configured:
+        kibana_status_note = {
+            "status": "disconnected",
+            "title": "Kibana disconnected",
+            "detail": "Kibana URL is configured but currently unreachable from backend.",
+        }
+    else:
+        kibana_status_note = {
+            "status": "disconnected",
+            "title": "Kibana not configured",
+            "detail": "Set KIBANA_URL to enable direct analytics links",
+        }
     
     return {
         "status": "success",

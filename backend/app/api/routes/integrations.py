@@ -39,10 +39,24 @@ def _relative_time(value) -> str:
     return timestamp.strftime("%Y-%m-%d %H:%M")
 
 
+def _display_kibana_status(value: str) -> str:
+    normalized = (value or "").strip().lower()
+    if normalized == "connected":
+        return "Connected"
+    if normalized == "reachable":
+        return "Reachable"
+    if normalized == "configured_unverified":
+        return "Configured (Unverified)"
+    if normalized == "error":
+        return "Error"
+    return "Disconnected"
+
+
 @router.get("/integrations")
 def get_integrations(db: Session = Depends(get_db)):
     pipeline = get_pipeline_info()
     elastic = check_elasticsearch_health()
+    kibana_status = str(elastic.get("kibana_status", "disconnected"))
 
     devices = db.query(Device).all()
     events = db.query(Event).order_by(Event.created_at.desc(), Event.id.desc()).all()
@@ -86,9 +100,13 @@ def get_integrations(db: Session = Depends(get_db)):
         {
             "name": "Kibana",
             "purpose": "Provides visualization and exploratory analytics for indexed events.",
-            "status": "Configured" if bool(pipeline.get("kibana_url")) else "Not Configured",
+            "status": _display_kibana_status(kibana_status),
             "last_sync": _relative_time(elastic.get("last_indexed_event_timestamp")),
-            "health": "Unverified" if bool(pipeline.get("kibana_url")) else "Warning",
+            "health": "Healthy"
+            if kibana_status == "connected"
+            else "Warning"
+            if kibana_status in {"reachable", "configured_unverified", "disconnected"}
+            else "Error",
             "details": str(pipeline.get("kibana_url") or "KIBANA_URL not configured"),
             "icon": "Radar",
         },
@@ -120,6 +138,8 @@ def get_integrations(db: Session = Depends(get_db)):
             "elasticsearch_index": pipeline.get("elasticsearch_index"),
             "kibana_url": pipeline.get("kibana_url"),
             "connected": bool(elastic.get("reachable", False)),
+            "kibana_status": kibana_status,
+            "kibana_reachable": bool(elastic.get("kibana_reachable", False)),
         },
     }
 
@@ -138,5 +158,7 @@ def get_elastic_integration_info() -> dict[str, object]:
             "elasticsearch_connected": bool(elastic.get("reachable", False)),
             "index_exists": bool(elastic.get("index_exists", False)),
             "cluster_status": elastic.get("cluster_status", "unknown"),
+            "kibana_status": elastic.get("kibana_status", "disconnected"),
+            "kibana_reachable": bool(elastic.get("kibana_reachable", False)),
         },
     }

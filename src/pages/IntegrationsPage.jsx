@@ -16,12 +16,20 @@ function getStatusChipClasses(status) {
     return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
   }
 
-  if (status === 'Configured') {
+  if (status === 'Reachable') {
+    return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+  }
+
+  if (status === 'Configured' || status === 'Configured (Unverified)') {
     return 'border-violet-500/35 bg-violet-500/10 text-violet-200'
   }
 
   if (status === 'Disconnected') {
     return 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+  }
+
+  if (status === 'Error') {
+    return 'border-rose-500/35 bg-rose-500/10 text-rose-200'
   }
 
   return 'border-slate-500/35 bg-slate-500/10 text-slate-200'
@@ -38,6 +46,10 @@ function getHealthChipClasses(health) {
 
   if (health === 'Warning') {
     return 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+  }
+
+  if (health === 'Error') {
+    return 'border-rose-500/35 bg-rose-500/10 text-rose-200'
   }
 
   return 'border-slate-500/35 bg-slate-500/10 text-slate-200'

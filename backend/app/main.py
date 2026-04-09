@@ -58,5 +58,7 @@ def health_check() -> dict[str, object]:
         "kibana": {
             "configured": bool(pipeline.get("kibana_url")),
             "url": pipeline.get("kibana_url"),
+            "status": elastic.get("kibana_status", "disconnected"),
+            "reachable": bool(elastic.get("kibana_reachable", False)),
         },
     }
