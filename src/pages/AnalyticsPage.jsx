@@ -1,7 +1,6 @@
 import {
   Activity,
   AlertTriangle,
-  BrainCircuit,
   CircleGauge,
   Database,
   ShieldAlert,
@@ -370,8 +369,8 @@ function AnalyticsPage() {
 
       <section className="grid gap-6 xl:grid-cols-12">
         <SectionCard
-          title="Device Anomaly Summary"
-          subtitle="Behavioral anomaly scores from detection engine"
+          title="Device Activity Summary"
+          subtitle="Real 7-day event and incident counters per device"
           className="xl:col-span-6"
         >
           <div className="space-y-3">
@@ -381,21 +380,29 @@ function AnalyticsPage() {
                 className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3"
               >
                 <div className="mb-2 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <BrainCircuit size={14} className="text-violet-300" />
-                    <p className="text-sm font-medium text-slate-100">{item.device}</p>
-                  </div>
-                  <span className="rounded-full border border-violet-500/35 bg-violet-500/10 px-2 py-0.5 text-xs text-violet-200">
-                    Score {item.score}
+                  <p className="text-sm font-medium text-slate-100">{item.device}</p>
+                  <span className="rounded-full border border-slate-700 px-2 py-0.5 text-xs text-slate-300">
+                    {item.status}
                   </span>
                 </div>
-                <p className="text-xs text-slate-400">{item.anomaly}</p>
-                <p className="mt-1 text-xs text-slate-300">Status: {item.status}</p>
-                <div className="mt-2 h-2 rounded-full bg-slate-800">
-                  <div
-                    className="h-2 rounded-full bg-violet-500"
-                    style={{ width: `${item.score}%` }}
-                  />
+
+                <div className="grid gap-2 sm:grid-cols-4">
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
+                    <p className="text-[11px] text-slate-400">Events (7d)</p>
+                    <p className="text-sm font-medium text-slate-100">{item.events}</p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
+                    <p className="text-[11px] text-slate-400">High</p>
+                    <p className="text-sm font-medium text-amber-200">{item.high}</p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
+                    <p className="text-[11px] text-slate-400">Critical</p>
+                    <p className="text-sm font-medium text-rose-200">{item.critical}</p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
+                    <p className="text-[11px] text-slate-400">Open Alerts</p>
+                    <p className="text-sm font-medium text-violet-200">{item.open_alerts}</p>
+                  </div>
                 </div>
               </div>
             ))}

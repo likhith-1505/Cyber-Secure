@@ -139,18 +139,10 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
             if (alert_time := _to_utc(alert.timestamp)) is not None
             and bucket_start <= alert_time < bucket_end
         )
-        high_severity_event_count = sum(
-            1
-            for event in events
-            if (event_time := _to_utc(event.timestamp)) is not None
-            and bucket_start <= event_time < bucket_end
-            and _normalize_severity(event.severity) in {"High", "Critical"}
-        )
-
         alerts_over_time.append(
             {
                 "hour": bucket_start.strftime("%H:00"),
-                "alerts": alert_count + high_severity_event_count,
+                "alerts": alert_count,
             }
         )
 
@@ -326,10 +318,10 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
     ]
 
     kibana_status_note = {
-        "title": "Analytics link ready"
+        "title": "Kibana configured (reachability unverified)"
         if kibana_configured
         else "Kibana not configured",
-        "detail": "Kibana URL configured and accessible from backend settings"
+        "detail": "Kibana URL is configured, but backend does not verify runtime reachability."
         if kibana_configured
         else "Set KIBANA_URL to enable direct analytics links",
     }

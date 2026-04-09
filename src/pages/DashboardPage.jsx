@@ -34,28 +34,24 @@ const simulatedEventTemplates = {
     severity: 'Medium',
     action_taken: 'Motion event queued for operator review',
     room_location: 'Garage',
-    pipeline_status: 'Indexed',
   },
   unknown_device_attempt: {
     source_device: 'Home Security Gateway',
     severity: 'High',
     action_taken: 'Unauthorized device handshake blocked',
     room_location: 'Network Segment A',
-    pipeline_status: 'Indexed',
   },
   lock_access_denied: {
     source_device: 'Main Door Smart Lock',
     severity: 'Medium',
     action_taken: 'Lock denial pattern flagged for review',
     room_location: 'Front Door',
-    pipeline_status: 'Indexed',
   },
   camera_human_detected: {
     source_device: 'Front Door Camera',
     severity: 'High',
     action_taken: 'Human detection snapshot escalated',
     room_location: 'Front Door',
-    pipeline_status: 'Indexed',
   },
 }
 
@@ -651,12 +647,12 @@ function DashboardPage() {
               </div>
             ))}
             {viewModel.kibanaStatusNote ? (
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
                 <div className="mb-1 flex items-center gap-2">
                   <BadgeCheck size={15} />
                   <span className="font-medium">{viewModel.kibanaStatusNote.title}</span>
                 </div>
-                <p className="text-xs text-emerald-100/80">{viewModel.kibanaStatusNote.detail}</p>
+                <p className="text-xs text-amber-100/80">{viewModel.kibanaStatusNote.detail}</p>
               </div>
             ) : null}
             {viewModel.kibanaSnapshot.length === 0 ? (

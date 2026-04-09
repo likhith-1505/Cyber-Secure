@@ -3,6 +3,7 @@ from uuid import uuid4
 from sqlalchemy.orm import Session
 
 from app.models import Alert, Event
+from app.services.event_normalization import normalize_event_type
 
 SENSITIVE_LOCATIONS = {"front door", "garage"}
 CAMERA_CRITICAL_LOCATIONS = {"front door", "backyard"}
@@ -30,9 +31,9 @@ def _build_alert(
 def generate_alerts_for_event(db: Session, event: Event) -> list[Alert]:
     generated: list[Alert] = []
 
-    event_type = event.event_type.lower().strip()
-    location = event.location.lower().strip()
-    pipeline_status = event.pipeline_status.lower().strip()
+    event_type = normalize_event_type(event.event_type)
+    location = (event.location or "").lower().strip()
+    pipeline_status = (event.pipeline_status or "").lower().strip()
 
     if event_type == "unknown_device_attempt":
         generated.append(

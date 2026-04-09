@@ -42,7 +42,7 @@ function ElasticPipelineStatus({ pipeline }) {
     { label: 'Backend Connected', ok: Boolean(pipeline.backend_reachable) },
     { label: 'Elasticsearch Connected', ok: Boolean(pipeline.elasticsearch_reachable) },
     { label: 'Indexing Active', ok: Boolean(pipeline.indexing_active) },
-    { label: 'Kibana Ready', ok: Boolean(pipeline.kibana_ready) },
+    { label: 'Kibana Configured', ok: Boolean(pipeline.kibana_configured) },
   ]
 
   return (
@@ -101,6 +101,10 @@ function getStatusBadgeClasses(status) {
 
   if (status === 'Warning' || status === 'Monitoring') {
     return 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+  }
+
+  if (status === 'Unverified' || status === 'Not Configured' || status === 'Unknown') {
+    return 'border-slate-500/35 bg-slate-500/10 text-slate-200'
   }
 
   return 'border-slate-500/35 bg-slate-500/10 text-slate-200'
@@ -269,7 +273,7 @@ function MonitoringPage() {
               <p className="mt-1 text-sm text-slate-400">Online device count over 24h</p>
             </div>
             <span className="rounded-full border border-violet-500/35 bg-violet-500/10 px-2.5 py-1 text-xs text-violet-200">
-              Live
+              Hourly data
             </span>
           </div>
 
@@ -316,7 +320,7 @@ function MonitoringPage() {
               <p className="mt-1 text-sm text-slate-400">Telemetry events per hour</p>
             </div>
             <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-200">
-              Stable
+              Event-backed
             </span>
           </div>
 

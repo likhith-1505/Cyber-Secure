@@ -117,6 +117,7 @@ def get_devices(db: Session = Depends(get_db)) -> dict[str, object]:
     alerts = db.query(Alert).order_by(Alert.timestamp.desc(), Alert.id.desc()).all()
 
     inventory: dict[str, dict[str, object]] = {}
+    lookup_to_key: dict[str, str] = {}
 
     for device in devices:
         key = _canonical_device_key(device.name)
@@ -136,13 +137,18 @@ def get_devices(db: Session = Depends(get_db)) -> dict[str, object]:
             "events": [],
             "alerts": [],
         }
+        lookup_to_key[key] = key
+        device_id_key = _canonical_device_key(device.device_id)
+        if device_id_key:
+            lookup_to_key[device_id_key] = key
 
     for event in events:
         source_name = (event.source or "").strip()
         if not source_name:
             continue
 
-        key = _canonical_device_key(source_name)
+        source_key = _canonical_device_key(source_name)
+        key = lookup_to_key.get(source_key, source_key)
         if key not in inventory:
             inventory[key] = {
                 "device_id": _make_inferred_device_id(source_name),
@@ -158,6 +164,7 @@ def get_devices(db: Session = Depends(get_db)) -> dict[str, object]:
                 "events": [],
                 "alerts": [],
             }
+            lookup_to_key[source_key] = key
 
         entry = inventory[key]
         entry["events"].append(event)
@@ -174,7 +181,8 @@ def get_devices(db: Session = Depends(get_db)) -> dict[str, object]:
         if not source_name:
             continue
 
-        key = _canonical_device_key(source_name)
+        source_key = _canonical_device_key(source_name)
+        key = lookup_to_key.get(source_key, source_key)
         if key not in inventory:
             inventory[key] = {
                 "device_id": _make_inferred_device_id(source_name),
@@ -190,6 +198,7 @@ def get_devices(db: Session = Depends(get_db)) -> dict[str, object]:
                 "events": [],
                 "alerts": [],
             }
+            lookup_to_key[source_key] = key
 
         entry = inventory[key]
         entry["alerts"].append(alert)

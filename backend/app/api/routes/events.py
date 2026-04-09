@@ -2,13 +2,17 @@ import logging
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.models import Event
+from app.models import Device, Event
 from app.schemas import EventCreate
-from app.services import generate_alerts_for_event, index_event_to_elasticsearch
+from app.services import (
+    generate_alerts_for_event,
+    index_event_to_elasticsearch,
+    normalize_event_type,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -28,22 +32,61 @@ def infer_source_type(source_device: str) -> str:
     return "Device"
 
 
+def _to_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _resolve_event_source(payload: EventCreate, db: Session) -> tuple[str, str, str | None]:
+    if payload.device_id:
+        device = db.query(Device).filter(Device.device_id == payload.device_id).first()
+        if device is not None:
+            return device.name, infer_source_type(device.type), device.device_id
+
+    if payload.device_name:
+        provided_name = payload.device_name.strip()
+        if provided_name:
+            matched = db.query(Device).filter(Device.name == provided_name).first()
+            if matched is not None:
+                return matched.name, infer_source_type(matched.type), matched.device_id
+            return provided_name, infer_source_type(provided_name), payload.device_id
+
+    if payload.source_device:
+        provided_source = payload.source_device.strip()
+        if provided_source:
+            matched = db.query(Device).filter(Device.name == provided_source).first()
+            if matched is not None:
+                return matched.name, infer_source_type(matched.type), matched.device_id
+            return provided_source, infer_source_type(provided_source), payload.device_id
+
+    raise HTTPException(
+        status_code=422,
+        detail="Provide device_id, device_name, or source_device",
+    )
+
+
 @router.post("/events")
 def create_event(payload: EventCreate, db: Session = Depends(get_db)) -> dict[str, object]:
     event_time = payload.timestamp or datetime.now(timezone.utc)
     if event_time.tzinfo is None:
         event_time = event_time.replace(tzinfo=timezone.utc)
 
+    source_name, source_type, resolved_device_id = _resolve_event_source(payload, db)
+    canonical_event_type = normalize_event_type(payload.event_type)
+
     event = Event(
         event_id=f"LOG-{uuid4().hex[:8].upper()}",
-        event_type=payload.event_type,
-        source=payload.source_device,
-        source_type=infer_source_type(payload.source_device),
+        event_type=canonical_event_type,
+        source=source_name,
+        source_type=source_type,
         timestamp=event_time,
         severity=payload.severity,
         action_taken=payload.action_taken,
         location=payload.room_location,
-        pipeline_status=payload.pipeline_status,
+        pipeline_status="Pending",
     )
 
     db.add(event)
@@ -52,6 +95,11 @@ def create_event(payload: EventCreate, db: Session = Depends(get_db)) -> dict[st
     db.refresh(event)
 
     indexing_result = index_event_to_elasticsearch(event)
+    indexed_ok = bool(indexing_result.get("indexed", False))
+    event.pipeline_status = "Indexed" if indexed_ok else "Failed"
+    db.commit()
+    db.refresh(event)
+
     if not bool(indexing_result.get("indexed", False)):
         logger.warning(
             "Event %s persisted to SQLite but Elasticsearch indexing was not successful: %s",
@@ -59,22 +107,26 @@ def create_event(payload: EventCreate, db: Session = Depends(get_db)) -> dict[st
             indexing_result.get("message", "unknown reason"),
         )
 
+    timestamp_iso = _to_utc(event.timestamp)
+
     return {
         "status": "success",
         "generated_alerts": len(generated_alerts),
         "pipeline": {
             "sqlite_persisted": True,
-            "elasticsearch_indexed": bool(indexing_result.get("indexed", False)),
+            "elasticsearch_indexed": indexed_ok,
             "elasticsearch_status": indexing_result.get("status", "unknown"),
             "elasticsearch_message": indexing_result.get("message", ""),
             "elasticsearch_index": indexing_result.get("index"),
+            "stored_pipeline_status": event.pipeline_status,
         },
         "data": {
             "id": event.event_id,
             "event_type": event.event_type,
             "source": event.source,
+            "source_device_id": resolved_device_id,
             "source_type": event.source_type,
-            "timestamp": event.timestamp.isoformat(timespec="seconds"),
+            "timestamp": timestamp_iso.isoformat(timespec="seconds") if timestamp_iso else None,
             "severity": event.severity,
             "action_taken": event.action_taken,
             "location": event.location,

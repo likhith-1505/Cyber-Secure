@@ -356,10 +356,15 @@ function DevicesPage() {
                     <ShieldCheck size={13} />
                     Online
                   </span>
-                ) : (
+                ) : device.status === 'Offline' ? (
                   <span className="inline-flex items-center gap-1 text-rose-300">
                     <WifiOff size={13} />
                     Offline
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-slate-300">
+                    <Radio size={13} />
+                    Unknown
                   </span>
                 )}
               </div>
@@ -378,17 +383,29 @@ function DevicesPage() {
                 </div>
               )}
 
-              <MetricBar
-                label="Signal Strength"
-                value={device.signal ?? 0}
-                accent={(device.signal ?? 0) > 40 ? 'bg-violet-500' : 'bg-amber-500'}
-              />
+              {device.signal !== null ? (
+                <MetricBar
+                  label="Signal Strength"
+                  value={device.signal}
+                  accent={device.signal > 40 ? 'bg-violet-500' : 'bg-amber-500'}
+                />
+              ) : (
+                <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-400">
+                  Signal strength unavailable
+                </div>
+              )}
 
-              <MetricBar
-                label="Health Indicator"
-                value={device.health ?? 0}
-                accent={(device.health ?? 0) > 60 ? 'bg-emerald-500' : 'bg-amber-500'}
-              />
+              {device.health !== null ? (
+                <MetricBar
+                  label="Health Indicator"
+                  value={device.health}
+                  accent={device.health > 60 ? 'bg-emerald-500' : 'bg-amber-500'}
+                />
+              ) : (
+                <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-400">
+                  Health indicator unavailable
+                </div>
+              )}
 
               {device.signal === null || device.health === null ? (
                 <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-400">

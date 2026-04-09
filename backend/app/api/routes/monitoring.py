@@ -161,8 +161,10 @@ def get_monitoring(db: Session = Depends(get_db)):
         {
             "title": "Kibana Sync/Availability Status",
             "icon": "Server",
-            "status": "Operational" if bool(pipeline.get("kibana_url")) else "Monitoring",
-            "uptime": "Configured" if bool(pipeline.get("kibana_url")) else "Not configured",
+            "status": "Unverified" if bool(pipeline.get("kibana_url")) else "Not Configured",
+            "uptime": "Configured (reachability unverified)"
+            if bool(pipeline.get("kibana_url"))
+            else "Not configured",
             "primary_metric": str(pipeline.get("kibana_url") or "KIBANA_URL not set"),
             "secondary_metric": "Uses Elasticsearch index telemetry",
         },
@@ -208,7 +210,7 @@ def get_monitoring(db: Session = Depends(get_db)):
             "health_panels": health_panels,
             "operational_incidents": operational_incidents,
             "elastic_pipeline": {
-                "backend_status": "Connected",
+                "backend_status": "Operational",
                 "backend_reachable": True,
                 "elasticsearch_configured": bool(pipeline.get("elasticsearch_url")),
                 "elasticsearch_reachable": bool(elastic.get("reachable", False)),
@@ -219,7 +221,9 @@ def get_monitoring(db: Session = Depends(get_db)):
                 "indexing_active": bool(elastic.get("reachable", False))
                 and bool(elastic.get("index_exists", False)),
                 "kibana_configured": bool(pipeline.get("kibana_url")),
-                "kibana_ready": bool(pipeline.get("kibana_url")),
+                "kibana_status": "unverified"
+                if bool(pipeline.get("kibana_url"))
+                else "not_configured",
                 "kibana_url": pipeline.get("kibana_url"),
                 "elasticsearch_index": pipeline.get("elasticsearch_index"),
                 "cluster_status": elastic.get("cluster_status", "unknown"),
@@ -238,7 +242,7 @@ def get_elastic_health() -> dict[str, object]:
     return {
         "status": "success",
         "data": {
-            "backend_status": "Connected",
+            "backend_status": "Operational",
             "backend_reachable": True,
             "elasticsearch_connected": bool(elastic.get("reachable", False)),
             "elasticsearch": elastic,
@@ -246,6 +250,9 @@ def get_elastic_health() -> dict[str, object]:
             "last_indexed_event_timestamp": elastic.get("last_indexed_event_timestamp"),
             "pipeline": pipeline,
             "kibana_configured": bool(pipeline.get("kibana_url")),
+            "kibana_status": "unverified"
+            if bool(pipeline.get("kibana_url"))
+            else "not_configured",
             "kibana_url": pipeline.get("kibana_url"),
         },
     }
@@ -259,7 +266,7 @@ def get_pipeline_status() -> dict[str, object]:
     return {
         "status": "success",
         "data": {
-            "backend_status": "Connected",
+            "backend_status": "Operational",
             "backend_reachable": True,
             "elasticsearch_status": "Connected"
             if bool(elastic.get("reachable", False))
@@ -267,7 +274,9 @@ def get_pipeline_status() -> dict[str, object]:
             "elasticsearch_connected": bool(elastic.get("reachable", False)),
             "index_name": pipeline.get("elasticsearch_index"),
             "last_indexed_event_timestamp": elastic.get("last_indexed_event_timestamp"),
-            "kibana_ready": bool(pipeline.get("kibana_url")),
+            "kibana_status": "unverified"
+            if bool(pipeline.get("kibana_url"))
+            else "not_configured",
             "kibana_url": pipeline.get("kibana_url"),
         },
     }

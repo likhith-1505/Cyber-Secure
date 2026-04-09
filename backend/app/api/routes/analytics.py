@@ -144,7 +144,7 @@ def _build_analytics_payload(events: list[Event], alerts: list[Alert]) -> dict[s
             "icon": "AlertTriangle",
         },
         {
-            "title": "Detection Accuracy",
+            "title": "Index Success Rate",
             "value": f"{pipeline_accuracy:.1f}%",
             "trend": f"{len(events_today) - indexed_today} not indexed today",
             "icon": "CircleGauge",
@@ -247,38 +247,35 @@ def _build_analytics_payload(events: list[Event], alerts: list[Alert]) -> dict[s
 
     anomaly_summary = []
     for device, metrics in device_metrics.items():
-        score = min(
-            100,
-            (metrics["critical"] * 35)
-            + (metrics["high"] * 18)
-            + (metrics["open_alerts"] * 22)
-            + min(metrics["events"], 15),
-        )
-
-        if metrics["critical"] > 0:
-            anomaly = f"{metrics['critical']} critical incidents detected in last 7 days"
-        elif metrics["high"] > 0:
-            anomaly = f"{metrics['high']} high-severity events observed"
-        else:
-            anomaly = f"{metrics['events']} telemetry events monitored"
-
-        if metrics["open_alerts"] > 0 or score >= 80:
+        if metrics["open_alerts"] > 0 or metrics["critical"] > 0:
             status = "Investigating"
-        elif score >= 50:
+        elif metrics["high"] > 0:
             status = "Monitoring"
-        else:
+        elif metrics["events"] > 0:
             status = "Stable"
+        else:
+            status = "No Data"
 
         anomaly_summary.append(
             {
                 "device": device,
-                "score": int(score),
-                "anomaly": anomaly,
+                "events": metrics["events"],
+                "high": metrics["high"],
+                "critical": metrics["critical"],
+                "open_alerts": metrics["open_alerts"],
                 "status": status,
             }
         )
 
-    anomaly_summary.sort(key=lambda item: item["score"], reverse=True)
+    anomaly_summary.sort(
+        key=lambda item: (
+            item["open_alerts"],
+            item["critical"],
+            item["high"],
+            item["events"],
+        ),
+        reverse=True,
+    )
     anomaly_summary = anomaly_summary[:5]
 
     combined_incidents = []

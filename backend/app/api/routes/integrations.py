@@ -52,6 +52,26 @@ def get_integrations(db: Session = Depends(get_db)):
     online_devices = sum(1 for device in devices if (device.status or "").strip().lower() == "online")
     latest_event_time = events[0].timestamp if events else None
     latest_alert_time = alerts[0].timestamp if alerts else None
+    latest_engine_time = latest_event_time
+    if latest_alert_time and (latest_engine_time is None or _to_utc(latest_alert_time) > _to_utc(latest_engine_time)):
+        latest_engine_time = latest_alert_time
+
+    if total_devices == 0:
+        gateway_status = "No Data"
+        gateway_health = "Unknown"
+    elif online_devices == 0:
+        gateway_status = "Disconnected"
+        gateway_health = "Warning"
+    else:
+        gateway_status = "Connected"
+        gateway_health = "Stable" if online_devices == total_devices else "Warning"
+
+    if len(events) == 0 and len(alerts) == 0:
+        alert_engine_status = "No Data"
+        alert_engine_health = "Unknown"
+    else:
+        alert_engine_status = "Operational"
+        alert_engine_health = "Stable"
 
     integrations = [
         {
@@ -66,28 +86,28 @@ def get_integrations(db: Session = Depends(get_db)):
         {
             "name": "Kibana",
             "purpose": "Provides visualization and exploratory analytics for indexed events.",
-            "status": "Connected" if bool(pipeline.get("kibana_url")) else "Disconnected",
+            "status": "Configured" if bool(pipeline.get("kibana_url")) else "Not Configured",
             "last_sync": _relative_time(elastic.get("last_indexed_event_timestamp")),
-            "health": "Healthy" if bool(pipeline.get("kibana_url")) else "Warning",
+            "health": "Unverified" if bool(pipeline.get("kibana_url")) else "Warning",
             "details": str(pipeline.get("kibana_url") or "KIBANA_URL not configured"),
             "icon": "Radar",
         },
         {
             "name": "Device Gateway",
             "purpose": "Collects endpoint telemetry from registered smart-home devices.",
-            "status": "Connected" if online_devices > 0 else "Disconnected",
+            "status": gateway_status,
             "last_sync": _relative_time(latest_event_time),
-            "health": "Stable" if total_devices > 0 else "Warning",
+            "health": gateway_health,
             "details": f"{online_devices} / {total_devices} devices currently online",
             "icon": "Cable",
         },
         {
             "name": "Alert Engine",
             "purpose": "Generates and tracks actionable incidents from incoming events.",
-            "status": "Connected",
-            "last_sync": _relative_time(latest_alert_time),
-            "health": "Healthy" if len(alerts) > 0 else "Stable",
-            "details": f"{len(alerts)} total alerts recorded",
+            "status": alert_engine_status,
+            "last_sync": _relative_time(latest_engine_time),
+            "health": alert_engine_health,
+            "details": f"{len(events)} events processed • {len(alerts)} alerts recorded",
             "icon": "BellRing",
         },
     ]

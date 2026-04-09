@@ -6,6 +6,7 @@ from app.services.elasticsearch_service import (
     recent_events,
     search_events,
 )
+from app.services.event_normalization import normalize_event_type
 from app.services.event_indexer import index_event_to_elasticsearch
 
 __all__ = [
@@ -14,6 +15,7 @@ __all__ = [
     "generate_alerts_for_event",
     "get_pipeline_info",
     "index_event_to_elasticsearch",
+    "normalize_event_type",
     "recent_events",
     "search_events",
 ]

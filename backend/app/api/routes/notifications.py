@@ -28,10 +28,10 @@ def _normalize_severity(value: str | None) -> str:
     return "Low"
 
 
-def _iso_timestamp(value: datetime | None) -> str:
+def _iso_timestamp(value: datetime | None) -> str | None:
     timestamp = _to_utc(value)
     if timestamp is None:
-        return datetime.now(timezone.utc).isoformat(timespec="seconds")
+        return None
     return timestamp.isoformat(timespec="seconds")
 
 
@@ -71,7 +71,7 @@ def _build_offline_device_notifications(devices: list[Device]) -> list[dict[str,
                 "message": f"{device.name} at {device.location} is currently offline.",
                 "severity": "Medium",
                 "type": "device_offline",
-                "timestamp": _iso_timestamp(device.created_at),
+                "timestamp": None,
                 "related_alert_id": None,
                 "related_event_id": None,
             }

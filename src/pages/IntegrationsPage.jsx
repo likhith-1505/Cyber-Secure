@@ -12,23 +12,27 @@ import { useEffect, useState } from 'react'
 import { fetchElasticIntegrationInfo, fetchIntegrations } from '../services/api'
 
 function getStatusChipClasses(status) {
-  if (status === 'Connected') {
+  if (status === 'Connected' || status === 'Operational') {
     return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
   }
 
-  if (status === 'Planned') {
+  if (status === 'Configured') {
     return 'border-violet-500/35 bg-violet-500/10 text-violet-200'
+  }
+
+  if (status === 'Disconnected') {
+    return 'border-amber-500/35 bg-amber-500/10 text-amber-200'
   }
 
   return 'border-slate-500/35 bg-slate-500/10 text-slate-200'
 }
 
 function getHealthChipClasses(health) {
-  if (health === 'Healthy') {
+  if (health === 'Healthy' || health === 'Stable') {
     return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
   }
 
-  if (health === 'Stable') {
+  if (health === 'Unverified') {
     return 'border-violet-500/35 bg-violet-500/10 text-violet-200'
   }
 

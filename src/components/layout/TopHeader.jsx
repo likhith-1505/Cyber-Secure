@@ -222,7 +222,7 @@ function TopHeader({ onOpenMenu }) {
                       </div>
                       <p className="text-xs text-slate-300">{item.message}</p>
                       <div className="mt-2 flex items-center justify-between">
-                        <p className="text-[11px] text-slate-400">{item.timestamp}</p>
+                        <p className="text-[11px] text-slate-400">{item.timestamp || 'Timestamp unavailable'}</p>
                         {item.read ? (
                           <span className="text-[11px] text-slate-500">Read</span>
                         ) : (
