@@ -40,4 +40,14 @@ export async function fetchAlerts() {
   return payload.data
 }
 
+export async function fetchLogs() {
+  const payload = await apiGet('/api/logs')
+
+  if (!payload || payload.status !== 'success' || !Array.isArray(payload.data)) {
+    throw new Error('Invalid logs response format')
+  }
+
+  return payload.data
+}
+
 export { API_BASE_URL }

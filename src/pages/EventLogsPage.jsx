@@ -1,122 +1,24 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowDownAZ, ArrowUpAZ, Database, Filter, Search } from 'lucide-react'
+import { fetchLogs } from '../services/api'
 
 const severityFilters = ['All', 'Critical', 'High', 'Medium', 'Low', 'Info']
 const sourceTypeFilters = ['All', 'Camera', 'Sensor', 'Lock', 'Gateway', 'Elasticsearch', 'Kibana']
 const pipelineFilters = ['All', 'Indexed', 'Queued', 'Delayed', 'N/A']
 
-const eventLogs = [
-  {
-    id: 'LOG-9001',
-    eventType: 'motion_detected',
-    source: 'Living Room Motion Sensor',
-    sourceType: 'Sensor',
-    timestamp: '2026-04-09T14:16:31',
-    severity: 'Medium',
-    actionTaken: 'Alert raised in SOC queue',
-    location: 'Living Room',
-    pipelineStatus: 'Indexed',
-  },
-  {
-    id: 'LOG-9002',
-    eventType: 'door_opened',
-    source: 'Main Door Smart Lock',
-    sourceType: 'Lock',
-    timestamp: '2026-04-09T14:13:04',
-    severity: 'Low',
-    actionTaken: 'Entry event recorded',
-    location: 'Main Door',
-    pipelineStatus: 'Indexed',
-  },
-  {
-    id: 'LOG-9003',
-    eventType: 'camera_human_detected',
-    source: 'Front Door Camera',
-    sourceType: 'Camera',
-    timestamp: '2026-04-09T14:12:25',
-    severity: 'High',
-    actionTaken: 'Snapshot retained for review',
-    location: 'Front Door',
-    pipelineStatus: 'Indexed',
-  },
-  {
-    id: 'LOG-9004',
-    eventType: 'login_failed',
-    source: 'Home Security Gateway',
-    sourceType: 'Gateway',
-    timestamp: '2026-04-09T13:58:10',
-    severity: 'High',
-    actionTaken: 'Rate limit applied',
-    location: 'Gateway Admin',
-    pipelineStatus: 'Indexed',
-  },
-  {
-    id: 'LOG-9005',
-    eventType: 'device_disconnected',
-    source: 'Garage Door Sensor',
-    sourceType: 'Sensor',
-    timestamp: '2026-04-09T13:51:47',
-    severity: 'Critical',
-    actionTaken: 'Escalated to operator',
-    location: 'Garage',
-    pipelineStatus: 'Delayed',
-  },
-  {
-    id: 'LOG-9006',
-    eventType: 'unknown_device_attempt',
-    source: 'Home Security Gateway',
-    sourceType: 'Gateway',
-    timestamp: '2026-04-09T13:49:03',
-    severity: 'High',
-    actionTaken: 'Connection blocked by policy',
-    location: 'Network Segment A',
-    pipelineStatus: 'Indexed',
-  },
-  {
-    id: 'LOG-9007',
-    eventType: 'lock_access_denied',
-    source: 'Main Door Smart Lock',
-    sourceType: 'Lock',
-    timestamp: '2026-04-09T13:44:08',
-    severity: 'High',
-    actionTaken: 'Temporary lockout activated',
-    location: 'Main Door',
-    pipelineStatus: 'Indexed',
-  },
-  {
-    id: 'LOG-9008',
-    eventType: 'gateway_restart',
-    source: 'Home Security Gateway',
-    sourceType: 'Gateway',
-    timestamp: '2026-04-09T13:30:33',
-    severity: 'Info',
-    actionTaken: 'Gateway services restored',
-    location: 'Utility Closet',
-    pipelineStatus: 'Queued',
-  },
-  {
-    id: 'LOG-9009',
-    eventType: 'event_indexed_elasticsearch',
-    source: 'Security Data Pipeline',
-    sourceType: 'Elasticsearch',
-    timestamp: '2026-04-09T13:29:58',
-    severity: 'Info',
-    actionTaken: 'Document indexed to alerts-2026.04.09',
-    location: 'Telemetry Cluster',
-    pipelineStatus: 'Indexed',
-  },
-  {
-    id: 'LOG-9010',
-    eventType: 'kibana_dashboard_refresh',
-    source: 'Kibana Workspace',
-    sourceType: 'Kibana',
-    timestamp: '2026-04-09T13:24:10',
-    severity: 'Low',
-    actionTaken: 'Visualization cache updated',
-    location: 'SOC Dashboard',
-    pipelineStatus: 'N/A',
-  },
-]
+function normalizeLogs(data) {
+  return data.map((log) => ({
+    id: log.id,
+    eventType: log.event_type,
+    source: log.source,
+    sourceType: log.source_type,
+    timestamp: log.timestamp,
+    severity: log.severity,
+    actionTaken: log.action_taken,
+    location: log.location,
+    pipelineStatus: log.pipeline_status,
+  }))
+}
 
 function getSeverityClasses(severity) {
   if (severity === 'Critical') return 'border-rose-500/40 bg-rose-500/10 text-rose-200'
@@ -147,11 +49,32 @@ function formatTimestamp(value) {
 }
 
 function EventLogsPage() {
+  const [eventLogs, setEventLogs] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [severityFilter, setSeverityFilter] = useState('All')
   const [sourceTypeFilter, setSourceTypeFilter] = useState('All')
   const [pipelineFilter, setPipelineFilter] = useState('All')
   const [sortDirection, setSortDirection] = useState('desc')
+
+  const loadLogs = async () => {
+    setIsLoading(true)
+    setError('')
+
+    try {
+      const response = await fetchLogs()
+      setEventLogs(normalizeLogs(response))
+    } catch (_err) {
+      setError('Unable to load event logs. Please try again.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadLogs()
+  }, [])
 
   const filteredLogs = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -178,6 +101,32 @@ function EventLogsPage() {
       return sortDirection === 'desc' ? bTime - aTime : aTime - bTime
     })
   }, [search, severityFilter, sourceTypeFilter, pipelineFilter, sortDirection])
+
+  if (isLoading) {
+    return (
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-6 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)]">
+        <div className="flex items-center gap-3 text-slate-300">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-violet-400 border-t-transparent" />
+          <p className="text-sm">Loading event logs...</p>
+        </div>
+      </section>
+    )
+  }
+
+  if (error) {
+    return (
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-6 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)]">
+        <p className="text-sm text-slate-300">{error}</p>
+        <button
+          type="button"
+          onClick={loadLogs}
+          className="mt-3 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-2 text-sm text-violet-200 hover:bg-violet-500/20"
+        >
+          Retry
+        </button>
+      </section>
+    )
+  }
 
   return (
     <div className="space-y-6">
