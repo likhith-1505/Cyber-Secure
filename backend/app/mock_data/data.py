@@ -222,3 +222,261 @@ MOCK_LOGS = [
         "pipeline_status": "Indexed",
     },
 ]
+
+MOCK_ANALYTICS = {
+    "summary_cards": [
+        {
+            "title": "Events Indexed Today",
+            "value": "184,220",
+            "trend": "+8.4% vs yesterday",
+            "icon": "Database",
+        },
+        {
+            "title": "Alert Escalation Rate",
+            "value": "18.7%",
+            "trend": "-2.1 pts this week",
+            "icon": "ShieldAlert",
+        },
+        {
+            "title": "Suspicious Device Count",
+            "value": "6",
+            "trend": "2 under active review",
+            "icon": "AlertTriangle",
+        },
+        {
+            "title": "Detection Accuracy",
+            "value": "96.2%",
+            "trend": "Placeholder metric",
+            "icon": "CircleGauge",
+        },
+    ],
+    "threat_trend_data": [
+        {"day": "Mon", "threats": 22, "baseline": 18},
+        {"day": "Tue", "threats": 26, "baseline": 19},
+        {"day": "Wed", "threats": 24, "baseline": 20},
+        {"day": "Thu", "threats": 31, "baseline": 22},
+        {"day": "Fri", "threats": 28, "baseline": 21},
+        {"day": "Sat", "threats": 20, "baseline": 17},
+        {"day": "Sun", "threats": 18, "baseline": 16},
+    ],
+    "event_volume_data": [
+        {"hour": "00:00", "volume": 5400},
+        {"hour": "04:00", "volume": 4700},
+        {"hour": "08:00", "volume": 6900},
+        {"hour": "12:00", "volume": 8400},
+        {"hour": "16:00", "volume": 9200},
+        {"hour": "20:00", "volume": 7600},
+        {"hour": "23:00", "volume": 6100},
+    ],
+    "anomaly_summary": [
+        {
+            "device": "Garage Door Sensor",
+            "score": 87,
+            "anomaly": "Intermittent disconnect bursts",
+            "status": "Investigating",
+        },
+        {
+            "device": "Backyard Camera",
+            "score": 74,
+            "anomaly": "Frame dropout under low light",
+            "status": "Monitoring",
+        },
+        {
+            "device": "Main Door Smart Lock",
+            "score": 69,
+            "anomaly": "Repeated denied access sequence",
+            "status": "Investigating",
+        },
+        {
+            "device": "Edge Event Collector",
+            "score": 63,
+            "anomaly": "Outlier event burst pattern",
+            "status": "Stable",
+        },
+    ],
+}
+
+MOCK_MONITORING = {
+    "connectivity_trend": [
+        {"time": "00:00", "online": 42},
+        {"time": "04:00", "online": 40},
+        {"time": "08:00", "online": 44},
+        {"time": "12:00", "online": 45},
+        {"time": "16:00", "online": 44},
+        {"time": "20:00", "online": 43},
+        {"time": "23:00", "online": 44},
+    ],
+    "ingestion_trend": [
+        {"time": "00:00", "events": 5200},
+        {"time": "04:00", "events": 4900},
+        {"time": "08:00", "events": 7100},
+        {"time": "12:00", "events": 8800},
+        {"time": "16:00", "events": 9300},
+        {"time": "20:00", "events": 7800},
+        {"time": "23:00", "events": 6400},
+    ],
+    "health_panels": [
+        {
+            "title": "Device Connectivity Status",
+            "icon": "Link2",
+            "status": "Healthy",
+            "uptime": "99.94%",
+            "primary_metric": "44 / 48 devices online",
+            "secondary_metric": "2 intermittent, 2 offline",
+        },
+        {
+            "title": "Event Ingestion Health",
+            "icon": "HeartPulse",
+            "status": "Stable",
+            "uptime": "99.88%",
+            "primary_metric": "8,420 events/min average",
+            "secondary_metric": "Queue depth: 0.8%",
+        },
+        {
+            "title": "Elasticsearch Indexing Status",
+            "icon": "Database",
+            "status": "Healthy",
+            "uptime": "99.96%",
+            "primary_metric": "Index latency: 142 ms",
+            "secondary_metric": "12 shards active",
+        },
+        {
+            "title": "Kibana Sync/Availability Status",
+            "icon": "Server",
+            "status": "Operational",
+            "uptime": "99.91%",
+            "primary_metric": "Dashboard sync: every 30 sec",
+            "secondary_metric": "Refresh delay: 1.2 sec",
+        },
+        {
+            "title": "Gateway Health",
+            "icon": "Router",
+            "status": "Warning",
+            "uptime": "99.31%",
+            "primary_metric": "CPU burst up to 76%",
+            "secondary_metric": "Memory steady at 61%",
+        },
+        {
+            "title": "Camera Stream Health",
+            "icon": "Camera",
+            "status": "Stable",
+            "uptime": "99.42%",
+            "primary_metric": "6 / 7 streams healthy",
+            "secondary_metric": "1 stream low-light jitter",
+        },
+        {
+            "title": "Notification Delivery Status",
+            "icon": "BellRing",
+            "status": "Healthy",
+            "uptime": "99.98%",
+            "primary_metric": "Push delivery: 98.7%",
+            "secondary_metric": "Email fallback active",
+        },
+    ],
+}
+
+MOCK_INTEGRATIONS = {
+    "integrations": [
+        {
+            "name": "Elasticsearch",
+            "purpose": "Indexes device telemetry and security events for fast query and detection workflows.",
+            "status": "Connected",
+            "last_sync": "20 sec ago",
+            "health": "Healthy",
+            "details": "Cluster: home-sec-events-prod • 12 shards active",
+            "icon": "Database",
+        },
+        {
+            "name": "Kibana",
+            "purpose": "Provides analytics visualizations and incident investigation dashboards.",
+            "status": "Connected",
+            "last_sync": "45 sec ago",
+            "health": "Healthy",
+            "details": "Workspace: SOC Overview • Auto-refresh 30s",
+            "icon": "Radar",
+        },
+        {
+            "name": "Device Gateway",
+            "purpose": "Coordinates smart home endpoints, heartbeat checks, and command relay.",
+            "status": "Connected",
+            "last_sync": "8 sec ago",
+            "health": "Stable",
+            "details": "48 registered devices • 44 currently online",
+            "icon": "Cable",
+        },
+        {
+            "name": "Notification Service",
+            "purpose": "Delivers push and in-app alerts for high priority intrusion events.",
+            "status": "Connected",
+            "last_sync": "1 min ago",
+            "health": "Healthy",
+            "details": "Delivery success: 98.7% over last 24h",
+            "icon": "BellRing",
+        },
+        {
+            "name": "Email Alerts",
+            "purpose": "Sends escalation emails for unresolved incidents and operator summaries.",
+            "status": "Connected",
+            "last_sync": "2 min ago",
+            "health": "Warning",
+            "details": "Fallback queue active • minor delay detected",
+            "icon": "Mail",
+        },
+        {
+            "name": "Camera Stream Pipeline",
+            "purpose": "Processes camera frames for motion and human detection event creation.",
+            "status": "Connected",
+            "last_sync": "14 sec ago",
+            "health": "Stable",
+            "details": "7 streams registered • 1 low-light jitter",
+            "icon": "Camera",
+        },
+        {
+            "name": "Future SIEM / Webhook",
+            "purpose": "Reserved for enterprise SIEM forwarding and outbound security webhook triggers.",
+            "status": "Planned",
+            "last_sync": "Not configured",
+            "health": "Pending",
+            "details": "Placeholder integration slot for next phase",
+            "icon": "PlugZap",
+        },
+    ],
+}
+
+MOCK_SETTINGS = {
+    "notifications": {
+        "enable_push": True,
+        "enable_email": True,
+        "enable_sms": False,
+    },
+    "security": {
+        "two_factor_auth": True,
+        "session_timeout_minutes": 30,
+        "require_strong_password": True,
+    },
+    "monitoring": {
+        "enable_threat_detection": True,
+        "anomaly_sensitivity": 7,
+        "auto_archive_resolved": True,
+    },
+    "integrations": {
+        "elasticsearch_enabled": True,
+        "kibana_sync_enabled": True,
+        "webhook_notifications": False,
+    },
+}
+
+MOCK_ABOUT = {
+    "product_name": "Cyber-Secure Smart Home Intrusion Detection System",
+    "version": "0.1.0",
+    "release_date": "2026-04-09",
+    "description": "A modern smart home security platform designed to unify intrusion detection, operational monitoring, and actionable analytics in one dependable control layer.",
+    "features": [
+        "Unified dashboard for security posture, device health, and alert workflows",
+        "Structured event logs for traceability and rapid incident review",
+        "Analytics layer for threat trends, anomaly visibility, and targeted zone analysis",
+        "Monitoring layer for platform reliability, uptime, and service health insights",
+        "Integration-ready architecture for telemetry pipelines and alert distribution",
+    ],
+    "status": "Active Development",
+}

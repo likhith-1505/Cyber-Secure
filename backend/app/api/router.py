@@ -1,9 +1,14 @@
 from fastapi import APIRouter
 
+from app.api.routes.about import router as about_router
 from app.api.routes.alerts import router as alerts_router
+from app.api.routes.analytics import router as analytics_router
 from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes.devices import router as devices_router
+from app.api.routes.integrations import router as integrations_router
 from app.api.routes.logs import router as logs_router
+from app.api.routes.monitoring import router as monitoring_router
+from app.api.routes.settings import router as settings_router
 
 api_router = APIRouter(prefix="/api")
 
@@ -11,3 +16,8 @@ api_router.include_router(dashboard_router)
 api_router.include_router(devices_router)
 api_router.include_router(alerts_router)
 api_router.include_router(logs_router)
+api_router.include_router(analytics_router)
+api_router.include_router(monitoring_router)
+api_router.include_router(integrations_router)
+api_router.include_router(settings_router)
+api_router.include_router(about_router)
