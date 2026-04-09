@@ -23,7 +23,38 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { fetchDashboard } from '../services/api'
+import { createEvent, fetchDashboard } from '../services/api'
+
+const simulatedEventTemplates = {
+  motion_detected: {
+    source_device: 'Garage Motion Sensor',
+    severity: 'Medium',
+    action_taken: 'Motion event queued for operator review',
+    room_location: 'Garage',
+    pipeline_status: 'Indexed',
+  },
+  unknown_device_attempt: {
+    source_device: 'Home Security Gateway',
+    severity: 'High',
+    action_taken: 'Unauthorized device handshake blocked',
+    room_location: 'Network Segment A',
+    pipeline_status: 'Indexed',
+  },
+  lock_access_denied: {
+    source_device: 'Main Door Smart Lock',
+    severity: 'Medium',
+    action_taken: 'Lock denial pattern flagged for review',
+    room_location: 'Front Door',
+    pipeline_status: 'Indexed',
+  },
+  camera_human_detected: {
+    source_device: 'Front Door Camera',
+    severity: 'High',
+    action_taken: 'Human detection snapshot escalated',
+    room_location: 'Front Door',
+    pipeline_status: 'Indexed',
+  },
+}
 
 function buildDashboardViewModel(data) {
   const summary = data?.summary ?? {}
@@ -210,6 +241,10 @@ function DashboardPage() {
   const [dashboardData, setDashboardData] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+  const [selectedEventType, setSelectedEventType] = useState('motion_detected')
+  const [isSimulating, setIsSimulating] = useState(false)
+  const [simulateMessage, setSimulateMessage] = useState('')
+  const [simulateError, setSimulateError] = useState('')
 
   const loadDashboard = async () => {
     setIsLoading(true)
@@ -228,6 +263,35 @@ function DashboardPage() {
   useEffect(() => {
     loadDashboard()
   }, [])
+
+  const simulateEvent = async () => {
+    const template = simulatedEventTemplates[selectedEventType]
+
+    setIsSimulating(true)
+    setSimulateMessage('')
+    setSimulateError('')
+
+    try {
+      const response = await createEvent({
+        event_type: selectedEventType,
+        ...template,
+      })
+
+      const generatedAlerts = Number(response.generated_alerts ?? 0)
+      const message =
+        generatedAlerts > 0
+          ? `Event recorded. ${generatedAlerts} alert(s) generated.`
+          : 'Event recorded successfully.'
+
+      setSimulateMessage(message)
+      loadDashboard()
+      window.dispatchEvent(new CustomEvent('security-event-created'))
+    } catch (_err) {
+      setSimulateError('Unable to simulate event. Please try again.')
+    } finally {
+      setIsSimulating(false)
+    }
+  }
 
   const viewModel = useMemo(
     () => buildDashboardViewModel(dashboardData),
@@ -262,6 +326,38 @@ function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      <SectionCard
+        title="Simulate Event"
+        subtitle="Create test security events and push them through the live ingestion flow"
+      >
+        <div className="grid gap-3 md:grid-cols-[minmax(220px,1fr)_auto] md:items-center">
+          <select
+            value={selectedEventType}
+            onChange={(event) => setSelectedEventType(event.target.value)}
+            className="rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2.5 text-sm text-slate-200 outline-none ring-violet-500/50 focus:ring-2"
+          >
+            <option value="motion_detected">motion_detected</option>
+            <option value="unknown_device_attempt">unknown_device_attempt</option>
+            <option value="lock_access_denied">lock_access_denied</option>
+            <option value="camera_human_detected">camera_human_detected</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={simulateEvent}
+            disabled={isSimulating}
+            className="rounded-xl border border-violet-500/40 bg-violet-500/10 px-4 py-2.5 text-sm text-violet-200 transition hover:bg-violet-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSimulating ? 'Simulating...' : 'Trigger Event'}
+          </button>
+        </div>
+
+        {simulateMessage ? (
+          <p className="mt-3 text-sm text-emerald-300">{simulateMessage}</p>
+        ) : null}
+        {simulateError ? <p className="mt-3 text-sm text-rose-300">{simulateError}</p> : null}
+      </SectionCard>
+
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
         {viewModel.statCards.map((card) => {
           const Icon = card.icon

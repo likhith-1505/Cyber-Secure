@@ -83,6 +83,17 @@ function AlertsPage() {
     loadAlerts()
   }, [])
 
+  useEffect(() => {
+    const handleSecurityEventCreated = () => {
+      loadAlerts()
+    }
+
+    window.addEventListener('security-event-created', handleSecurityEventCreated)
+    return () => {
+      window.removeEventListener('security-event-created', handleSecurityEventCreated)
+    }
+  }, [])
+
   const filteredAlerts = useMemo(() => {
     const query = search.trim().toLowerCase()
 

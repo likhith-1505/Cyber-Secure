@@ -10,6 +10,22 @@ async function apiGet(path) {
   return response.json()
 }
 
+async function apiPost(path, body) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  })
+
+  if (!response.ok) {
+    throw new Error(`Request failed with status ${response.status}`)
+  }
+
+  return response.json()
+}
+
 export async function fetchDashboard() {
   const payload = await apiGet('/api/dashboard')
 
@@ -98,6 +114,16 @@ export async function fetchAbout() {
   }
 
   return payload.data
+}
+
+export async function createEvent(payload) {
+  const response = await apiPost('/api/events', payload)
+
+  if (!response || response.status !== 'success' || !response.data) {
+    throw new Error('Invalid create event response format')
+  }
+
+  return response
 }
 
 export { API_BASE_URL }

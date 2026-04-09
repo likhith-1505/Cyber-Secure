@@ -76,6 +76,17 @@ function EventLogsPage() {
     loadLogs()
   }, [])
 
+  useEffect(() => {
+    const handleSecurityEventCreated = () => {
+      loadLogs()
+    }
+
+    window.addEventListener('security-event-created', handleSecurityEventCreated)
+    return () => {
+      window.removeEventListener('security-event-created', handleSecurityEventCreated)
+    }
+  }, [])
+
   const filteredLogs = useMemo(() => {
     const query = search.trim().toLowerCase()
 
