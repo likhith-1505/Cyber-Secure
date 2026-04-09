@@ -56,7 +56,7 @@ function SliderControl({ label, description, value, onChange, min = 1, max = 10 
   )
 }
 
-function PlaceholderField({ label, value, hint }) {
+function ReadOnlyField({ label, value, hint }) {
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/55 px-4 py-3">
       <p className="text-sm font-medium text-slate-100">{label}</p>
@@ -92,46 +92,46 @@ function SettingsPage() {
   const [loginProtection, setLoginProtection] = useState(true)
   const [motionSensitivity, setMotionSensitivity] = useState(7)
   const [intrusionSensitivity, setIntrusionSensitivity] = useState(8)
-  const [placeholders, setPlaceholders] = useState({
+  const [metadataFields, setMetadataFields] = useState({
     escalationWindow: {
-      value: '10 minutes before auto-escalation',
-      hint: 'Placeholder for future workflow configuration',
+      value: 'Not configured',
+      hint: 'No backend value is currently available.',
     },
     liveDashboardRefresh: {
-      value: 'Every 30 seconds',
-      hint: 'Placeholder control for refresh interval',
+      value: 'Not configured',
+      hint: 'No backend value is currently available.',
     },
     incidentTimelineWindow: {
-      value: 'Last 24 hours',
-      hint: 'Placeholder for selecting analysis lookback range',
+      value: 'Not configured',
+      hint: 'No backend value is currently available.',
     },
     deviceHealthPolling: {
-      value: 'Every 60 seconds',
-      hint: 'Placeholder for monitoring cadence configuration',
+      value: 'Not configured',
+      hint: 'No backend value is currently available.',
     },
     elasticsearchRetention: {
-      value: '90 days (hot), 365 days (archive)',
-      hint: 'Placeholder for retention policy management',
+      value: 'Not configured',
+      hint: 'No backend value is currently available.',
     },
     kibanaSyncPreference: {
-      value: 'Auto-sync enabled every 30 seconds',
-      hint: 'Placeholder for sync mode and frequency',
+      value: 'Not configured',
+      hint: 'No backend value is currently available.',
     },
     telemetryIndexPattern: {
-      value: 'home-sec-events-*',
-      hint: 'Placeholder for index pattern customization',
+      value: 'Not configured',
+      hint: 'No backend value is currently available.',
     },
     themeAppearance: {
-      value: 'Dark theme with purple accent',
-      hint: 'Placeholder for future theme selector',
+      value: 'Not configured',
+      hint: 'No backend value is currently available.',
     },
     timezone: {
-      value: 'UTC+00:00',
-      hint: 'Placeholder for localization settings',
+      value: 'Not configured',
+      hint: 'No backend value is currently available.',
     },
     auditLogVerbosity: {
-      value: 'Standard',
-      hint: 'Placeholder for event verbosity tuning',
+      value: 'Not configured',
+      hint: 'No backend value is currently available.',
     },
   })
   const [isLoading, setIsLoading] = useState(true)
@@ -167,7 +167,7 @@ function SettingsPage() {
       setAlertNotifications(Boolean(normalized.alertPreferences.alert_notifications))
       setEmailAlerts(Boolean(normalized.alertPreferences.email_alerts))
 
-      setPlaceholders((prev) => ({
+      setMetadataFields((prev) => ({
         ...prev,
         escalationWindow:
           normalized.alertPreferences.escalation_window || prev.escalationWindow,
@@ -303,10 +303,10 @@ function SettingsPage() {
             enabled={emailAlerts}
             onChange={() => setEmailAlerts((prev) => !prev)}
           />
-          <PlaceholderField
+          <ReadOnlyField
             label="Escalation Window"
-            value={placeholders.escalationWindow.value}
-            hint={placeholders.escalationWindow.hint}
+            value={metadataFields.escalationWindow.value}
+            hint={metadataFields.escalationWindow.hint}
           />
         </SettingsSection>
 
@@ -315,20 +315,20 @@ function SettingsPage() {
           description="Observability refresh and dashboard behavior controls."
           icon={MonitorCog}
         >
-          <PlaceholderField
+          <ReadOnlyField
             label="Live Dashboard Refresh"
-            value={placeholders.liveDashboardRefresh.value}
-            hint={placeholders.liveDashboardRefresh.hint}
+            value={metadataFields.liveDashboardRefresh.value}
+            hint={metadataFields.liveDashboardRefresh.hint}
           />
-          <PlaceholderField
+          <ReadOnlyField
             label="Incident Timeline Window"
-            value={placeholders.incidentTimelineWindow.value}
-            hint={placeholders.incidentTimelineWindow.hint}
+            value={metadataFields.incidentTimelineWindow.value}
+            hint={metadataFields.incidentTimelineWindow.hint}
           />
-          <PlaceholderField
+          <ReadOnlyField
             label="Device Health Polling"
-            value={placeholders.deviceHealthPolling.value}
-            hint={placeholders.deviceHealthPolling.hint}
+            value={metadataFields.deviceHealthPolling.value}
+            hint={metadataFields.deviceHealthPolling.hint}
           />
         </SettingsSection>
 
@@ -337,20 +337,20 @@ function SettingsPage() {
           description="Background Elasticsearch and Kibana integration settings."
           icon={SlidersHorizontal}
         >
-          <PlaceholderField
+          <ReadOnlyField
             label="Elasticsearch Retention"
-            value={placeholders.elasticsearchRetention.value}
-            hint={placeholders.elasticsearchRetention.hint}
+            value={metadataFields.elasticsearchRetention.value}
+            hint={metadataFields.elasticsearchRetention.hint}
           />
-          <PlaceholderField
+          <ReadOnlyField
             label="Kibana Sync Preference"
-            value={placeholders.kibanaSyncPreference.value}
-            hint={placeholders.kibanaSyncPreference.hint}
+            value={metadataFields.kibanaSyncPreference.value}
+            hint={metadataFields.kibanaSyncPreference.hint}
           />
-          <PlaceholderField
+          <ReadOnlyField
             label="Telemetry Index Pattern"
-            value={placeholders.telemetryIndexPattern.value}
-            hint={placeholders.telemetryIndexPattern.hint}
+            value={metadataFields.telemetryIndexPattern.value}
+            hint={metadataFields.telemetryIndexPattern.hint}
           />
         </SettingsSection>
 
@@ -359,20 +359,20 @@ function SettingsPage() {
           description="General application behavior and visual settings."
           icon={Eye}
         >
-          <PlaceholderField
+          <ReadOnlyField
             label="Theme / Appearance"
-            value={placeholders.themeAppearance.value}
-            hint={placeholders.themeAppearance.hint}
+            value={metadataFields.themeAppearance.value}
+            hint={metadataFields.themeAppearance.hint}
           />
-          <PlaceholderField
+          <ReadOnlyField
             label="Timezone"
-            value={placeholders.timezone.value}
-            hint={placeholders.timezone.hint}
+            value={metadataFields.timezone.value}
+            hint={metadataFields.timezone.hint}
           />
-          <PlaceholderField
+          <ReadOnlyField
             label="Audit Log Verbosity"
-            value={placeholders.auditLogVerbosity.value}
-            hint={placeholders.auditLogVerbosity.hint}
+            value={metadataFields.auditLogVerbosity.value}
+            hint={metadataFields.auditLogVerbosity.hint}
           />
         </SettingsSection>
       </div>

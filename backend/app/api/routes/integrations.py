@@ -1,20 +1,101 @@
-from fastapi import APIRouter
+from datetime import datetime, timezone
 
-from app.mock_data.data import MOCK_INTEGRATIONS
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.models import Alert, Device, Event
 from app.services import check_elasticsearch_health, get_pipeline_info
 
 router = APIRouter()
 
 
+def _to_utc(value):
+    if value is None:
+        return None
+    if isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        value = parsed
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _relative_time(value) -> str:
+    timestamp = _to_utc(value)
+    if timestamp is None:
+        return "No data"
+    now = datetime.now(timezone.utc)
+    seconds = max(0, int((now - timestamp).total_seconds()))
+    if seconds < 60:
+        return "Just now"
+    if seconds < 3600:
+        return f"{seconds // 60} min ago"
+    if seconds < 86400:
+        return f"{seconds // 3600} hr ago"
+    return timestamp.strftime("%Y-%m-%d %H:%M")
+
+
 @router.get("/integrations")
-def get_integrations():
+def get_integrations(db: Session = Depends(get_db)):
     pipeline = get_pipeline_info()
     elastic = check_elasticsearch_health()
 
+    devices = db.query(Device).all()
+    events = db.query(Event).order_by(Event.created_at.desc(), Event.id.desc()).all()
+    alerts = db.query(Alert).order_by(Alert.created_at.desc(), Alert.id.desc()).all()
+
+    total_devices = len(devices)
+    online_devices = sum(1 for device in devices if (device.status or "").strip().lower() == "online")
+    latest_event_time = events[0].timestamp if events else None
+    latest_alert_time = alerts[0].timestamp if alerts else None
+
+    integrations = [
+        {
+            "name": "Elasticsearch",
+            "purpose": "Indexes security telemetry for search and analytics.",
+            "status": "Connected" if bool(elastic.get("reachable", False)) else "Disconnected",
+            "last_sync": _relative_time(elastic.get("last_indexed_event_timestamp")),
+            "health": "Healthy" if bool(elastic.get("reachable", False)) else "Warning",
+            "details": f"Index: {pipeline.get('elasticsearch_index') or 'Not configured'}",
+            "icon": "Database",
+        },
+        {
+            "name": "Kibana",
+            "purpose": "Provides visualization and exploratory analytics for indexed events.",
+            "status": "Connected" if bool(pipeline.get("kibana_url")) else "Disconnected",
+            "last_sync": _relative_time(elastic.get("last_indexed_event_timestamp")),
+            "health": "Healthy" if bool(pipeline.get("kibana_url")) else "Warning",
+            "details": str(pipeline.get("kibana_url") or "KIBANA_URL not configured"),
+            "icon": "Radar",
+        },
+        {
+            "name": "Device Gateway",
+            "purpose": "Collects endpoint telemetry from registered smart-home devices.",
+            "status": "Connected" if online_devices > 0 else "Disconnected",
+            "last_sync": _relative_time(latest_event_time),
+            "health": "Stable" if total_devices > 0 else "Warning",
+            "details": f"{online_devices} / {total_devices} devices currently online",
+            "icon": "Cable",
+        },
+        {
+            "name": "Alert Engine",
+            "purpose": "Generates and tracks actionable incidents from incoming events.",
+            "status": "Connected",
+            "last_sync": _relative_time(latest_alert_time),
+            "health": "Healthy" if len(alerts) > 0 else "Stable",
+            "details": f"{len(alerts)} total alerts recorded",
+            "icon": "BellRing",
+        },
+    ]
+
     return {
         "status": "success",
-        "total": len(MOCK_INTEGRATIONS["integrations"]),
-        "data": MOCK_INTEGRATIONS["integrations"],
+        "total": len(integrations),
+        "data": integrations,
         "elastic": {
             "elasticsearch_index": pipeline.get("elasticsearch_index"),
             "kibana_url": pipeline.get("kibana_url"),

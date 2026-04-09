@@ -28,43 +28,7 @@ function SectionCard({ title, icon: Icon, children }) {
 }
 
 function AboutPage() {
-  const [about, setAbout] = useState({
-    badgeText: 'Smart Home Security Platform',
-    heroTitle: 'Cyber-Secure Smart Home Intrusion Detection System',
-    heroDescription:
-      'Cyber-Secure is a modern smart home security platform designed to unify intrusion detection, operational monitoring, and actionable analytics in one dependable control layer. It delivers security intelligence that is both technically strong and easy for operators to use in real time.',
-    shortOverview:
-      'This project is focused on proactive smart home defense. It connects devices, monitors threat signals, and presents clear security insights through a product-grade dashboard experience.',
-    problemStatement:
-      'Most home security systems are either too fragmented or too reactive. Device logs, alerts, and camera signals often live in separate tools, which delays investigation and weakens response quality during active incidents.',
-    keyFeatures: [
-      'Unified dashboard for security posture, device health, and alert workflows.',
-      'Structured event logs for traceability and rapid incident review.',
-      'Analytics layer for threat trends, anomaly visibility, and targeted zone analysis.',
-      'Monitoring layer for platform reliability, uptime, and service health insights.',
-      'Integration-ready architecture for telemetry pipelines and alert distribution.',
-    ],
-    architectureSummary:
-      'The system follows a layered model: smart devices and gateway components emit telemetry, the platform normalizes and indexes security events, and the frontend provides operational and analytical surfaces for human decision-making.',
-    technologyStack: [
-      'Frontend: React + Vite + Tailwind CSS',
-      'Navigation and UX flow: React Router',
-      'Visualization: Recharts',
-      'Icons and UI semantics: Lucide React',
-      'Observability support: Elasticsearch + Kibana',
-    ],
-    elasticsearchKibanaRole:
-      'Elasticsearch acts as the event indexing and retrieval backbone, enabling fast search across high-volume security telemetry. Kibana complements this with analytical visibility, supporting monitoring, anomaly interpretation, and incident investigation.',
-    futureScope: [
-      'AI-assisted incident prioritization and false-positive reduction.',
-      'Advanced behavior profiling for device-specific anomaly scoring.',
-      'SIEM/webhook integrations for enterprise-grade incident routing.',
-      'Role-based controls, audit hardening, and multi-site support.',
-    ],
-    whyThisSystemMatters:
-      'Homes are increasingly connected, and that connectivity expands the attack surface. Cyber-Secure matters because it transforms scattered security signals into clear, operational intelligence that helps teams respond faster, reduce risk, and protect people and property with confidence.',
-    teamMembers: ['Likhith Kumar B', 'Sumita M', 'Sohan Roy', 'SuryaPrakash'],
-  })
+  const [about, setAbout] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -91,12 +55,28 @@ function AboutPage() {
 
     try {
       const payload = await fetchAbout()
-      setAbout((prev) => ({ ...prev, ...normalizeAbout(payload) }))
+      setAbout(normalizeAbout(payload))
     } catch (_err) {
       setError('Unable to load about content. Please try again.')
     } finally {
       setIsLoading(false)
     }
+  }
+
+  const normalizedAbout = {
+    badgeText: about?.badgeText || 'Project Metadata',
+    heroTitle: about?.heroTitle || 'About',
+    heroDescription: about?.heroDescription || 'No about description available.',
+    shortOverview: about?.shortOverview || 'No overview available.',
+    problemStatement: about?.problemStatement || 'No problem statement available.',
+    keyFeatures: about?.keyFeatures || [],
+    architectureSummary: about?.architectureSummary || 'No architecture summary available.',
+    technologyStack: about?.technologyStack || [],
+    elasticsearchKibanaRole:
+      about?.elasticsearchKibanaRole || 'Elasticsearch and Kibana details are unavailable.',
+    futureScope: about?.futureScope || [],
+    whyThisSystemMatters: about?.whyThisSystemMatters || 'No additional context available.',
+    teamMembers: about?.teamMembers || [],
   }
 
   useEffect(() => {
@@ -133,67 +113,71 @@ function AboutPage() {
     <div className="space-y-6">
       <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-6 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)] md:p-8">
         <p className="mb-3 inline-flex rounded-full border border-violet-500/35 bg-violet-500/10 px-3 py-1 text-xs uppercase tracking-[0.2em] text-violet-200">
-          {about.badgeText}
+          {normalizedAbout.badgeText}
         </p>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-100 md:text-3xl">
-          {about.heroTitle}
+          {normalizedAbout.heroTitle}
         </h1>
         <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-300 md:text-base">
-          {about.heroDescription}
+          {normalizedAbout.heroDescription}
         </p>
       </section>
 
       <div className="grid gap-6 xl:grid-cols-2">
         <SectionCard title="Short Overview" icon={LayoutGrid}>
-          <p>{about.shortOverview}</p>
+          <p>{normalizedAbout.shortOverview}</p>
         </SectionCard>
 
         <SectionCard title="Problem Statement" icon={Flag}>
-          <p>{about.problemStatement}</p>
+          <p>{normalizedAbout.problemStatement}</p>
         </SectionCard>
 
         <SectionCard title="Key Features" icon={ShieldCheck}>
           <ul className="space-y-1">
-            {about.keyFeatures.map((feature) => (
+            {normalizedAbout.keyFeatures.map((feature) => (
               <li key={feature}>{feature}</li>
             ))}
+            {normalizedAbout.keyFeatures.length === 0 ? <li>No feature list available.</li> : null}
           </ul>
         </SectionCard>
 
         <SectionCard title="Architecture Summary" icon={Blocks}>
-          <p>{about.architectureSummary}</p>
+          <p>{normalizedAbout.architectureSummary}</p>
         </SectionCard>
 
         <SectionCard title="Technology Stack" icon={Layers}>
           <ul className="space-y-1">
-            {about.technologyStack.map((item) => (
+            {normalizedAbout.technologyStack.map((item) => (
               <li key={item}>{item}</li>
             ))}
+            {normalizedAbout.technologyStack.length === 0 ? <li>No stack information available.</li> : null}
           </ul>
         </SectionCard>
 
         <SectionCard title="Role of Elasticsearch + Kibana" icon={Database}>
-          <p>{about.elasticsearchKibanaRole}</p>
+          <p>{normalizedAbout.elasticsearchKibanaRole}</p>
         </SectionCard>
 
         <SectionCard title="Future Scope" icon={Rocket}>
           <ul className="space-y-1">
-            {about.futureScope.map((item) => (
+            {normalizedAbout.futureScope.map((item) => (
               <li key={item}>{item}</li>
             ))}
+            {normalizedAbout.futureScope.length === 0 ? <li>No roadmap items available.</li> : null}
           </ul>
         </SectionCard>
 
         <SectionCard title="Why This System Matters" icon={Eye}>
-          <p>{about.whyThisSystemMatters}</p>
+          <p>{normalizedAbout.whyThisSystemMatters}</p>
         </SectionCard>
       </div>
 
       <SectionCard title="Team Members" icon={Users}>
         <ul className="space-y-1 text-slate-200">
-          {about.teamMembers.map((member) => (
+          {normalizedAbout.teamMembers.map((member) => (
             <li key={member}>{member}</li>
           ))}
+          {normalizedAbout.teamMembers.length === 0 ? <li>No team members listed.</li> : null}
         </ul>
       </SectionCard>
     </div>
