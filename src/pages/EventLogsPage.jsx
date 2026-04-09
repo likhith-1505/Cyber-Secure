@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDownAZ, ArrowUpAZ, Database, Filter, Search } from 'lucide-react'
-import { fetchLogs } from '../services/api'
+import { fetchLogs, subscribeSecurityDataChanged } from '../services/api'
 
 const severityFilters = ['All', 'Critical', 'High', 'Medium', 'Low', 'Info']
 const sourceTypeFilters = ['All', 'Camera', 'Sensor', 'Lock', 'Gateway', 'Elasticsearch', 'Kibana']
@@ -13,6 +13,7 @@ function normalizeLogs(data) {
     source: log.source,
     sourceType: log.source_type,
     timestamp: log.timestamp,
+    createdAt: log.created_at,
     severity: log.severity,
     actionTaken: log.action_taken,
     location: log.location,
@@ -77,14 +78,7 @@ function EventLogsPage() {
   }, [])
 
   useEffect(() => {
-    const handleSecurityEventCreated = () => {
-      loadLogs()
-    }
-
-    window.addEventListener('security-event-created', handleSecurityEventCreated)
-    return () => {
-      window.removeEventListener('security-event-created', handleSecurityEventCreated)
-    }
+    return subscribeSecurityDataChanged(loadLogs)
   }, [])
 
   const filteredLogs = useMemo(() => {
@@ -107,11 +101,11 @@ function EventLogsPage() {
     })
 
     return filtered.sort((a, b) => {
-      const aTime = new Date(a.timestamp).getTime()
-      const bTime = new Date(b.timestamp).getTime()
+      const aTime = new Date(a.createdAt).getTime()
+      const bTime = new Date(b.createdAt).getTime()
       return sortDirection === 'desc' ? bTime - aTime : aTime - bTime
     })
-  }, [search, severityFilter, sourceTypeFilter, pipelineFilter, sortDirection])
+  }, [eventLogs, search, severityFilter, sourceTypeFilter, pipelineFilter, sortDirection])
 
   if (isLoading) {
     return (

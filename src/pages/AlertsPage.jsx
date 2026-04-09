@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertOctagon, Database, Lock, Radar, Search, ShieldAlert, Video } from 'lucide-react'
-import { fetchAlerts } from '../services/api'
+import { fetchAlerts, subscribeSecurityDataChanged, updateAlertStatus } from '../services/api'
 
 const severityFilters = ['All', 'Critical', 'High', 'Medium', 'Low']
 const statusFilters = ['All', 'Open', 'Investigating', 'Resolved']
@@ -60,6 +60,9 @@ function AlertsPage() {
   const [alerts, setAlerts] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+  const [statusMessage, setStatusMessage] = useState('')
+  const [statusError, setStatusError] = useState('')
+  const [savingAlertId, setSavingAlertId] = useState('')
   const [search, setSearch] = useState('')
   const [severityFilter, setSeverityFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
@@ -84,15 +87,34 @@ function AlertsPage() {
   }, [])
 
   useEffect(() => {
-    const handleSecurityEventCreated = () => {
-      loadAlerts()
-    }
-
-    window.addEventListener('security-event-created', handleSecurityEventCreated)
-    return () => {
-      window.removeEventListener('security-event-created', handleSecurityEventCreated)
-    }
+    return subscribeSecurityDataChanged(loadAlerts)
   }, [])
+
+  const handleStatusChange = (alertId, status) => {
+    setAlerts((currentAlerts) =>
+      currentAlerts.map((alert) =>
+        alert.id === alertId ? { ...alert, status } : alert,
+      ),
+    )
+  }
+
+  const saveAlertStatus = async (alert) => {
+    setSavingAlertId(alert.id)
+    setStatusMessage('')
+    setStatusError('')
+
+    try {
+      await updateAlertStatus(alert.id, alert.status)
+      setStatusMessage(`Alert ${alert.id} updated to ${alert.status}.`)
+      window.dispatchEvent(new CustomEvent('security-event-created'))
+      loadAlerts()
+    } catch (_err) {
+      setStatusError(`Unable to update alert ${alert.id}. Please try again.`)
+      loadAlerts()
+    } finally {
+      setSavingAlertId('')
+    }
+  }
 
   const filteredAlerts = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -113,7 +135,7 @@ function AlertsPage() {
 
       return matchesSearch && matchesSeverity && matchesStatus && matchesSourceType
     })
-  }, [search, severityFilter, statusFilter, sourceTypeFilter])
+  }, [alerts, search, severityFilter, statusFilter, sourceTypeFilter])
 
   const openCount = filteredAlerts.filter((alert) => alert.status === 'Open').length
   const investigatingCount = filteredAlerts.filter(
@@ -224,6 +246,11 @@ function AlertsPage() {
             ))}
           </select>
         </div>
+
+        {statusMessage ? (
+          <p className="mt-3 text-sm text-emerald-300">{statusMessage}</p>
+        ) : null}
+        {statusError ? <p className="mt-3 text-sm text-rose-300">{statusError}</p> : null}
       </section>
 
       <section className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/55 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)]">
@@ -286,6 +313,29 @@ function AlertsPage() {
                       >
                         {alert.status}
                       </span>
+                      <div className="mt-2 flex items-center gap-2">
+                        <select
+                          value={alert.status}
+                          onChange={(event) => handleStatusChange(alert.id, event.target.value)}
+                          className="rounded-lg border border-slate-700 bg-slate-950/80 px-2 py-1 text-xs text-slate-200 outline-none ring-violet-500/50 focus:ring-2"
+                        >
+                          {statusFilters
+                            .filter((status) => status !== 'All')
+                            .map((status) => (
+                              <option key={status} value={status}>
+                                {status}
+                              </option>
+                            ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => saveAlertStatus(alert)}
+                          disabled={savingAlertId === alert.id}
+                          className="rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs text-violet-200 hover:bg-violet-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {savingAlertId === alert.id ? 'Saving...' : 'Save'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 )

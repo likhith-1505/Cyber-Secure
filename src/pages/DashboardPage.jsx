@@ -23,7 +23,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { createEvent, fetchDashboard } from '../services/api'
+import { createEvent, fetchDashboard, notifySecurityDataChanged } from '../services/api'
 
 const simulatedEventTemplates = {
   motion_detected: {
@@ -285,6 +285,7 @@ function DashboardPage() {
 
       setSimulateMessage(message)
       loadDashboard()
+      notifySecurityDataChanged()
       window.dispatchEvent(new CustomEvent('security-event-created'))
     } catch (_err) {
       setSimulateError('Unable to simulate event. Please try again.')
