@@ -84,6 +84,8 @@ def check_elasticsearch_health() -> dict[str, object]:
         "healthy": False,
         "cluster_status": "unknown",
         "index_exists": False,
+        "index_name": settings.index_name,
+        "last_indexed_event_timestamp": None,
         "error": None,
     }
 
@@ -100,6 +102,21 @@ def check_elasticsearch_health() -> dict[str, object]:
         status["healthy"] = ping_ok and status["cluster_status"] in {"green", "yellow"}
 
         status["index_exists"] = bool(client.indices.exists(index=settings.index_name))
+        if status["index_exists"]:
+            latest_response = client.search(
+                index=settings.index_name,
+                query={"match_all": {}},
+                size=1,
+                sort=[{"timestamp": {"order": "desc", "unmapped_type": "date"}}],
+            )
+            latest_payload = _response_to_dict(latest_response)
+            latest_hits = latest_payload.get("hits", {}).get("hits", [])
+            if latest_hits:
+                first = latest_hits[0]
+                if isinstance(first, dict):
+                    source = first.get("_source", {})
+                    if isinstance(source, dict):
+                        status["last_indexed_event_timestamp"] = source.get("timestamp")
     except Exception as exc:  # noqa: BLE001
         status["error"] = str(exc)
         logger.warning("Elasticsearch health check failed: %s", exc)

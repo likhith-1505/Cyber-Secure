@@ -39,10 +39,10 @@ function ElasticPipelineStatus({ pipeline }) {
   }
 
   const statusRows = [
-    { label: 'Backend Reachable', ok: Boolean(pipeline.backend_reachable) },
+    { label: 'Backend Connected', ok: Boolean(pipeline.backend_reachable) },
     { label: 'Elasticsearch Connected', ok: Boolean(pipeline.elasticsearch_reachable) },
     { label: 'Indexing Active', ok: Boolean(pipeline.indexing_active) },
-    { label: 'Kibana Configured', ok: Boolean(pipeline.kibana_configured) },
+    { label: 'Kibana Ready', ok: Boolean(pipeline.kibana_ready) },
   ]
 
   return (
@@ -54,6 +54,11 @@ function ElasticPipelineStatus({ pipeline }) {
             Index: <span className="text-slate-200">{pipeline.elasticsearch_index || 'N/A'}</span>{' '}
             • Cluster: <span className="text-slate-200">{pipeline.cluster_status || 'unknown'}</span>
           </p>
+          {pipeline.last_indexed_event_timestamp ? (
+            <p className="mt-1 text-xs text-slate-400">
+              Last indexed event: <span className="text-slate-300">{pipeline.last_indexed_event_timestamp}</span>
+            </p>
+          ) : null}
         </div>
 
         {pipeline.kibana_url ? (
