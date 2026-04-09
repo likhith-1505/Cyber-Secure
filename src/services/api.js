@@ -90,4 +90,14 @@ export async function fetchSettings() {
   return payload.data
 }
 
+export async function fetchAbout() {
+  const payload = await apiGet('/api/about')
+
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid about response format')
+  }
+
+  return payload.data
+}
+
 export { API_BASE_URL }

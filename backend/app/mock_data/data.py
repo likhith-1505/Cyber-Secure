@@ -601,6 +601,33 @@ MOCK_SETTINGS = {
 }
 
 MOCK_ABOUT = {
+    "badge_text": "Smart Home Security Platform",
+    "hero_title": "Cyber-Secure Smart Home Intrusion Detection System",
+    "hero_description": "Cyber-Secure is a modern smart home security platform designed to unify intrusion detection, operational monitoring, and actionable analytics in one dependable control layer. It delivers security intelligence that is both technically strong and easy for operators to use in real time.",
+    "short_overview": "This project is focused on proactive smart home defense. It connects devices, monitors threat signals, and presents clear security insights through a product-grade dashboard experience.",
+    "problem_statement": "Most home security systems are either too fragmented or too reactive. Device logs, alerts, and camera signals often live in separate tools, which delays investigation and weakens response quality during active incidents.",
+    "architecture_summary": "The system follows a layered model: smart devices and gateway components emit telemetry, the platform normalizes and indexes security events, and the frontend provides operational and analytical surfaces for human decision-making.",
+    "technology_stack": [
+        "Frontend: React + Vite + Tailwind CSS",
+        "Navigation and UX flow: React Router",
+        "Visualization: Recharts",
+        "Icons and UI semantics: Lucide React",
+        "Observability support: Elasticsearch + Kibana",
+    ],
+    "elasticsearch_kibana_role": "Elasticsearch acts as the event indexing and retrieval backbone, enabling fast search across high-volume security telemetry. Kibana complements this with analytical visibility, supporting monitoring, anomaly interpretation, and incident investigation.",
+    "future_scope": [
+        "AI-assisted incident prioritization and false-positive reduction.",
+        "Advanced behavior profiling for device-specific anomaly scoring.",
+        "SIEM/webhook integrations for enterprise-grade incident routing.",
+        "Role-based controls, audit hardening, and multi-site support.",
+    ],
+    "why_this_system_matters": "Homes are increasingly connected, and that connectivity expands the attack surface. Cyber-Secure matters because it transforms scattered security signals into clear, operational intelligence that helps teams respond faster, reduce risk, and protect people and property with confidence.",
+    "team_members": [
+        "Likhith Kumar B",
+        "Sumita M",
+        "Sohan Roy",
+        "SuryaPrakash",
+    ],
     "product_name": "Cyber-Secure Smart Home Intrusion Detection System",
     "version": "0.1.0",
     "release_date": "2026-04-09",
