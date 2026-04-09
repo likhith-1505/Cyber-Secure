@@ -5,6 +5,7 @@ from app.api.routes.alerts import router as alerts_router
 from app.api.routes.analytics import router as analytics_router
 from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes.devices import router as devices_router
+from app.api.routes.events import router as events_router
 from app.api.routes.integrations import router as integrations_router
 from app.api.routes.logs import router as logs_router
 from app.api.routes.monitoring import router as monitoring_router
@@ -16,6 +17,7 @@ api_router.include_router(dashboard_router)
 api_router.include_router(devices_router)
 api_router.include_router(alerts_router)
 api_router.include_router(logs_router)
+api_router.include_router(events_router)
 api_router.include_router(analytics_router)
 api_router.include_router(monitoring_router)
 api_router.include_router(integrations_router)
