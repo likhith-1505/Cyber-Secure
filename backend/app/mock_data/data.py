@@ -294,6 +294,52 @@ MOCK_ANALYTICS = {
             "status": "Stable",
         },
     ],
+    "targeted_zones_data": [
+        {"zone": "Front Door", "hits": 38},
+        {"zone": "Garage", "hits": 29},
+        {"zone": "Backyard", "hits": 24},
+        {"zone": "Living Room", "hits": 15},
+        {"zone": "Hallway", "hits": 11},
+    ],
+    "severity_distribution_data": [
+        {"name": "Critical", "value": 9, "color": "#ef4444"},
+        {"name": "High", "value": 21, "color": "#f97316"},
+        {"name": "Medium", "value": 34, "color": "#a855f7"},
+        {"name": "Low", "value": 40, "color": "#22c55e"},
+    ],
+    "top_categories_data": [
+        {"category": "Access Control", "count": 41},
+        {"category": "Motion Analytics", "count": 33},
+        {"category": "Network Anomaly", "count": 25},
+        {"category": "Camera Integrity", "count": 19},
+        {"category": "Pipeline Health", "count": 12},
+    ],
+    "incident_spike_timeline": [
+        {
+            "time": "02:14",
+            "title": "Front entry intrusion spike",
+            "detail": "4 correlated events triggered escalation policy",
+            "level": "High",
+        },
+        {
+            "time": "08:52",
+            "title": "Unknown device handshake burst",
+            "detail": "Gateway blocked 9 attempts from unauthorized endpoint",
+            "level": "Medium",
+        },
+        {
+            "time": "13:31",
+            "title": "Sensor dropout cluster",
+            "detail": "Garage and hallway sensors reported intermittent heartbeat loss",
+            "level": "Medium",
+        },
+        {
+            "time": "19:47",
+            "title": "Repeated lock denial pattern",
+            "detail": "Main lock denied 7 attempts in 11 minutes",
+            "level": "High",
+        },
+    ],
 }
 
 MOCK_MONITORING = {

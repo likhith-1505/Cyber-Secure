@@ -50,4 +50,14 @@ export async function fetchLogs() {
   return payload.data
 }
 
+export async function fetchAnalytics() {
+  const payload = await apiGet('/api/analytics')
+
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid analytics response format')
+  }
+
+  return payload.data
+}
+
 export { API_BASE_URL }

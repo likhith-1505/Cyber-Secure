@@ -7,6 +7,8 @@ import {
   ShieldAlert,
   Target,
 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { fetchAnalytics } from '../services/api'
 import {
   Area,
   AreaChart,
@@ -24,129 +26,6 @@ import {
   YAxis,
 } from 'recharts'
 
-const summaryCards = [
-  {
-    title: 'Events Indexed Today',
-    value: '184,220',
-    trend: '+8.4% vs yesterday',
-    icon: Database,
-  },
-  {
-    title: 'Alert Escalation Rate',
-    value: '18.7%',
-    trend: '-2.1 pts this week',
-    icon: ShieldAlert,
-  },
-  {
-    title: 'Suspicious Device Count',
-    value: '6',
-    trend: '2 under active review',
-    icon: AlertTriangle,
-  },
-  {
-    title: 'Detection Accuracy',
-    value: '96.2%',
-    trend: 'Placeholder metric',
-    icon: CircleGauge,
-  },
-]
-
-const threatTrendData = [
-  { day: 'Mon', threats: 22, baseline: 18 },
-  { day: 'Tue', threats: 26, baseline: 19 },
-  { day: 'Wed', threats: 24, baseline: 20 },
-  { day: 'Thu', threats: 31, baseline: 22 },
-  { day: 'Fri', threats: 28, baseline: 21 },
-  { day: 'Sat', threats: 20, baseline: 17 },
-  { day: 'Sun', threats: 18, baseline: 16 },
-]
-
-const eventVolumeData = [
-  { hour: '00:00', volume: 5400 },
-  { hour: '04:00', volume: 4700 },
-  { hour: '08:00', volume: 6900 },
-  { hour: '12:00', volume: 8400 },
-  { hour: '16:00', volume: 9200 },
-  { hour: '20:00', volume: 7600 },
-  { hour: '23:00', volume: 6100 },
-]
-
-const anomalySummary = [
-  {
-    device: 'Garage Door Sensor',
-    score: 87,
-    anomaly: 'Intermittent disconnect bursts',
-    status: 'Investigating',
-  },
-  {
-    device: 'Backyard Camera',
-    score: 74,
-    anomaly: 'Frame dropout under low light',
-    status: 'Monitoring',
-  },
-  {
-    device: 'Main Door Smart Lock',
-    score: 69,
-    anomaly: 'Repeated denied access sequence',
-    status: 'Investigating',
-  },
-  {
-    device: 'Edge Event Collector',
-    score: 63,
-    anomaly: 'Outlier event burst pattern',
-    status: 'Stable',
-  },
-]
-
-const targetedZonesData = [
-  { zone: 'Front Door', hits: 38 },
-  { zone: 'Garage', hits: 29 },
-  { zone: 'Backyard', hits: 24 },
-  { zone: 'Living Room', hits: 15 },
-  { zone: 'Hallway', hits: 11 },
-]
-
-const severityDistributionData = [
-  { name: 'Critical', value: 9, color: '#ef4444' },
-  { name: 'High', value: 21, color: '#f97316' },
-  { name: 'Medium', value: 34, color: '#a855f7' },
-  { name: 'Low', value: 40, color: '#22c55e' },
-]
-
-const topCategoriesData = [
-  { category: 'Access Control', count: 41 },
-  { category: 'Motion Analytics', count: 33 },
-  { category: 'Network Anomaly', count: 25 },
-  { category: 'Camera Integrity', count: 19 },
-  { category: 'Pipeline Health', count: 12 },
-]
-
-const incidentSpikeTimeline = [
-  {
-    time: '02:14',
-    title: 'Front entry intrusion spike',
-    detail: '4 correlated events triggered escalation policy',
-    level: 'High',
-  },
-  {
-    time: '08:52',
-    title: 'Unknown device handshake burst',
-    detail: 'Gateway blocked 9 attempts from unauthorized endpoint',
-    level: 'Medium',
-  },
-  {
-    time: '13:31',
-    title: 'Sensor dropout cluster',
-    detail: 'Garage and hallway sensors reported intermittent heartbeat loss',
-    level: 'Medium',
-  },
-  {
-    time: '19:47',
-    title: 'Repeated lock denial pattern',
-    detail: 'Main lock denied 7 attempts in 11 minutes',
-    level: 'High',
-  },
-]
 
 function SectionCard({ title, subtitle, children, className = '' }) {
   return (
@@ -166,11 +45,98 @@ function SectionCard({ title, subtitle, children, className = '' }) {
 }
 
 function AnalyticsPage() {
+  const [analytics, setAnalytics] = useState({
+    summary_cards: [],
+    threat_trend_data: [],
+    event_volume_data: [],
+    anomaly_summary: [],
+    targeted_zones_data: [],
+    severity_distribution_data: [],
+    top_categories_data: [],
+    incident_spike_timeline: [],
+  })
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  function normalizeAnalytics(data) {
+    return {
+      summaryCards: data.summary_cards || [],
+      threatTrendData: data.threat_trend_data || [],
+      eventVolumeData: data.event_volume_data || [],
+      anomalySummary: data.anomaly_summary || [],
+      targetedZonesData: data.targeted_zones_data || [],
+      severityDistributionData: data.severity_distribution_data || [],
+      topCategoriesData: data.top_categories_data || [],
+      incidentSpikeTimeline: data.incident_spike_timeline || [],
+    }
+  }
+
+  const loadAnalytics = async () => {
+    setIsLoading(true)
+    setError('')
+    try {
+      const response = await fetchAnalytics()
+      const normalized = normalizeAnalytics(response)
+      setAnalytics(normalized)
+    } catch (_err) {
+      setError('Unable to load analytics. Please try again.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadAnalytics()
+  }, [])
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <div className="space-y-4 text-center">
+          <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-slate-700 border-t-violet-500"></div>
+          <p className="text-slate-400">Loading analytics...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-6">
+        <p className="text-sm text-red-200">{error}</p>
+        <button
+          type="button"
+          onClick={loadAnalytics}
+          className="mt-4 rounded-lg border border-red-500/50 bg-red-500/10 px-4 py-2 text-sm text-red-200 transition hover:bg-red-500/20"
+        >
+          Retry
+        </button>
+      </div>
+    )
+  }
+
+  const summaryCards = analytics.summaryCards
+  const threatTrendData = analytics.threatTrendData
+  const eventVolumeData = analytics.eventVolumeData
+  const anomalySummary = analytics.anomalySummary
+  const targetedZonesData = analytics.targetedZonesData
+  const severityDistributionData = analytics.severityDistributionData
+  const topCategoriesData = analytics.topCategoriesData
+  const incidentSpikeTimeline = analytics.incidentSpikeTimeline
+
   return (
     <div className="space-y-6">
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {summaryCards.map((card) => {
           const Icon = card.icon
+
+          const iconMap = {
+            Database,
+            ShieldAlert,
+            AlertTriangle,
+            CircleGauge,
+          }
+          const IconComponent = iconMap[card.icon] || Database
 
           return (
             <article
@@ -182,7 +148,7 @@ function AnalyticsPage() {
                   {card.title}
                 </p>
                 <span className="rounded-lg border border-violet-500/30 bg-violet-500/10 p-2 text-violet-300">
-                  <Icon size={15} />
+                  <IconComponent size={15} />
                 </span>
               </div>
               <p className="text-2xl font-semibold text-slate-100">{card.value}</p>
