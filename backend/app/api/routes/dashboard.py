@@ -1,108 +1,338 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.models import Alert, Device, Event
+from app.services import check_elasticsearch_health, elasticsearch_summary, get_pipeline_info
 
 router = APIRouter()
 
 
+SEVERITY_COLORS = {
+    "Critical": "#ef4444",
+    "High": "#f97316",
+    "Medium": "#a855f7",
+    "Low": "#22c55e",
+}
+
+INTRUSION_EVENT_TYPES = {
+    "motion_detected",
+    "unknown_device_attempt",
+    "camera_human_detected",
+    "lock_access_denied",
+    "window_glass_break",
+    "window_glass_break_detected",
+}
+
+FAILED_ACCESS_EVENT_HINTS = (
+    "lock_access_denied",
+    "access_denied",
+    "login_failed",
+    "failed_access",
+    "unknown_device_attempt",
+)
+
+
+def _to_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _normalize_severity(value: str | None) -> str:
+    normalized = (value or "").strip().lower()
+    if normalized == "critical":
+        return "Critical"
+    if normalized == "high":
+        return "High"
+    if normalized in {"medium", "warning"}:
+        return "Medium"
+    return "Low"
+
+
+def _relative_time_text(timestamp: datetime | None, now: datetime) -> str:
+    value = _to_utc(timestamp)
+    if value is None:
+        return "Unknown"
+
+    delta_seconds = max(0, int((now - value).total_seconds()))
+    if delta_seconds < 60:
+        return "Just now"
+    if delta_seconds < 3600:
+        return f"{delta_seconds // 60} min ago"
+    if delta_seconds < 86400:
+        return f"{delta_seconds // 3600} hr ago"
+    return value.strftime("%Y-%m-%d %H:%M")
+
+
+def _normalize_event_type(value: str | None) -> str:
+    if not value:
+        return ""
+    return value.strip().lower().replace(" ", "_")
+
+
+def _is_intrusion_event(event_type: str) -> bool:
+    normalized = _normalize_event_type(event_type)
+    return normalized in INTRUSION_EVENT_TYPES or "intrusion" in normalized
+
+
+def _is_failed_access_event(event_type: str) -> bool:
+    normalized = _normalize_event_type(event_type)
+    return any(token in normalized for token in FAILED_ACCESS_EVENT_HINTS)
+
+
 @router.get("/dashboard")
 def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
-    # Query real data from database
-    total_devices = db.query(Device).count()
-    devices_online = db.query(Device).filter(Device.status == "Online").count()
-    
-    # Count active alerts (Open or Investigating)
-    active_alerts = db.query(Alert).filter(
-        Alert.status.in_(["Open", "Investigating"])
-    ).count()
-    
-    # Count intrusion events today (based on event insertion, not event timestamp)
     now = datetime.now(timezone.utc)
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    intrusion_events_today = db.query(Event).filter(
-        Event.created_at >= today_start,
-        Event.event_type.in_([
-            "unknown_device_attempt",
-            "camera_human_detected",
-            "lock_access_denied"
-        ])
-    ).count()
-    
-    # Count failed access attempts (lock_access_denied events)
-    failed_access_attempts = db.query(Event).filter(
-        Event.event_type == "lock_access_denied"
-    ).count()
-    
-    # Get recent alerts (top 3 most recently created)
-    recent_alerts_data = db.query(Alert).order_by(Alert.created_at.desc()).limit(3).all()
+    day_ago = now - timedelta(days=1)
+
+    devices = db.query(Device).all()
+    events = db.query(Event).order_by(Event.created_at.desc(), Event.id.desc()).all()
+    alerts = db.query(Alert).order_by(Alert.created_at.desc(), Alert.id.desc()).all()
+
+    total_devices = len(devices)
+    devices_online = sum(1 for device in devices if (device.status or "").strip().lower() == "online")
+    active_alerts = sum(
+        1
+        for alert in alerts
+        if (alert.status or "").strip().lower() in {"open", "investigating"}
+    )
+
+    events_today = [
+        event for event in events if (event_time := _to_utc(event.timestamp)) is not None and event_time >= today_start
+    ]
+    events_last_24h = [
+        event for event in events if (event_time := _to_utc(event.timestamp)) is not None and event_time >= day_ago
+    ]
+    alerts_last_24h = [
+        alert for alert in alerts if (alert_time := _to_utc(alert.timestamp)) is not None and alert_time >= day_ago
+    ]
+
+    intrusion_events_today = sum(
+        1 for event in events_today if _is_intrusion_event(event.event_type)
+    )
+    failed_access_attempts = sum(
+        1 for event in events_today if _is_failed_access_event(event.event_type)
+    )
+    critical_incidents = sum(
+        1
+        for event in events_last_24h
+        if _normalize_severity(event.severity) == "Critical"
+    ) + sum(
+        1
+        for alert in alerts_last_24h
+        if _normalize_severity(alert.severity) == "Critical"
+    )
+
+    alerts_over_time = []
+    for offset in range(23, -1, -1):
+        bucket_start = (now - timedelta(hours=offset)).replace(minute=0, second=0, microsecond=0)
+        bucket_end = bucket_start + timedelta(hours=1)
+
+        alert_count = sum(
+            1
+            for alert in alerts
+            if (alert_time := _to_utc(alert.timestamp)) is not None
+            and bucket_start <= alert_time < bucket_end
+        )
+        high_severity_event_count = sum(
+            1
+            for event in events
+            if (event_time := _to_utc(event.timestamp)) is not None
+            and bucket_start <= event_time < bucket_end
+            and _normalize_severity(event.severity) in {"High", "Critical"}
+        )
+
+        alerts_over_time.append(
+            {
+                "hour": bucket_start.strftime("%H:00"),
+                "alerts": alert_count + high_severity_event_count,
+            }
+        )
+
+    severity_counts = {severity: 0 for severity in ["Critical", "High", "Medium", "Low"]}
+    for alert in alerts_last_24h:
+        severity_counts[_normalize_severity(alert.severity)] += 1
+    for event in events_last_24h:
+        severity_counts[_normalize_severity(event.severity)] += 1
+
+    severity_data = [
+        {
+            "name": severity,
+            "value": severity_counts[severity],
+            "color": SEVERITY_COLORS[severity],
+        }
+        for severity in ["Critical", "High", "Medium", "Low"]
+    ]
+
+    zone_counts: dict[str, int] = {}
+    for event in events_today:
+        zone = (event.location or "Unknown").strip() or "Unknown"
+        zone_counts[zone] = zone_counts.get(zone, 0) + 1
+    events_by_zone = [
+        {"zone": zone, "events": count}
+        for zone, count in sorted(zone_counts.items(), key=lambda item: item[1], reverse=True)[:5]
+    ]
+
+    device_names = {device.name for device in devices if (device.name or "").strip()}
+    offline_devices = {
+        device.name
+        for device in devices
+        if (device.name or "").strip() and (device.status or "").strip().lower() != "online"
+    }
+
+    devices_with_active_alerts = {
+        alert.source_device
+        for alert in alerts
+        if (alert.source_device or "").strip()
+        and (alert.status or "").strip().lower() in {"open", "investigating"}
+    }
+
+    devices_with_recent_activity = {
+        event.source
+        for event in events_last_24h
+        if (event.source or "").strip()
+    }
+
+    healthy_devices = {
+        name
+        for name in device_names
+        if name not in offline_devices
+        and name not in devices_with_active_alerts
+        and name in devices_with_recent_activity
+    }
+    warning_devices = {
+        name
+        for name in device_names
+        if name not in offline_devices and name not in healthy_devices
+    }
+
+    device_health = [
+        {"label": "Healthy", "value": len(healthy_devices), "color": "text-emerald-300"},
+        {"label": "Warning", "value": len(warning_devices), "color": "text-amber-300"},
+        {"label": "Offline", "value": len(offline_devices), "color": "text-rose-300"},
+    ]
+
+    combined_activity: list[dict[str, object]] = []
+    for event in events[:12]:
+        event_time = _to_utc(event.timestamp)
+        combined_activity.append(
+            {
+                "timestamp": event_time,
+                "time": _relative_time_text(event_time, now),
+                "action": f"Event: {(event.event_type or 'unknown_event').replace('_', ' ').title()}",
+                "zone": event.location or "Unknown",
+                "level": _normalize_severity(event.severity),
+                "_sort": event_time or datetime.min.replace(tzinfo=timezone.utc),
+            }
+        )
+
+    for alert in alerts[:12]:
+        alert_time = _to_utc(alert.timestamp)
+        combined_activity.append(
+            {
+                "timestamp": alert_time,
+                "time": _relative_time_text(alert_time, now),
+                "action": f"Alert: {alert.title or 'Security alert'}",
+                "zone": alert.location or "Unknown",
+                "level": _normalize_severity(alert.severity),
+                "_sort": alert_time or datetime.min.replace(tzinfo=timezone.utc),
+            }
+        )
+
+    combined_activity.sort(key=lambda item: item["_sort"], reverse=True)
+    live_activity = [
+        {
+            "time": item["time"],
+            "action": item["action"],
+            "zone": item["zone"],
+            "level": item["level"],
+        }
+        for item in combined_activity[:6]
+    ]
+
     recent_alerts = [
         {
             "id": alert.alert_id,
             "type": alert.title,
             "zone": alert.location,
-            "severity": alert.severity,
+            "severity": _normalize_severity(alert.severity),
             "status": alert.status,
         }
-        for alert in recent_alerts_data
+        for alert in alerts[:6]
     ]
-    
-    # Get recent events for activity feed (top 4 most recently created)
-    recent_events = db.query(Event).order_by(Event.created_at.desc()).limit(4).all()
-    liveActivity = [
+
+    pipeline_info = get_pipeline_info()
+    elastic_health = check_elasticsearch_health()
+    elastic_summary = elasticsearch_summary()
+
+    total_indexed_docs = 0
+    if elastic_summary.get("status") == "success":
+        summary_data = elastic_summary.get("data", {})
+        if isinstance(summary_data, dict):
+            total_indexed_docs = int(summary_data.get("total_events", 0) or 0)
+
+    elasticsearch_pipeline = [
         {
-            "time": "Just now" if i == 0 else f"{i} event(s) ago",
-            "action": f"Event: {event.event_type.replace('_', ' ').title()}",
-            "zone": event.location,
-            "level": event.severity.lower() if event.severity in ["Critical", "High"] else "Info",
-        }
-        for i, event in enumerate(recent_events)
+            "name": "Connection",
+            "status": "Connected" if bool(elastic_health.get("reachable", False)) else "Disconnected",
+            "metric": elastic_health.get("cluster_status", "unknown"),
+        },
+        {
+            "name": "Target Index",
+            "status": "Available" if bool(elastic_health.get("index_exists", False)) else "Missing",
+            "metric": str(pipeline_info.get("elasticsearch_index") or "Not configured"),
+        },
+        {
+            "name": "Last Indexed Event",
+            "status": "Tracked"
+            if bool(elastic_health.get("last_indexed_event_timestamp"))
+            else "No data",
+            "metric": str(elastic_health.get("last_indexed_event_timestamp") or "Not available"),
+        },
+        {
+            "name": "Indexed Docs",
+            "status": "Reported" if total_indexed_docs > 0 else "No docs",
+            "metric": f"{total_indexed_docs:,}",
+        },
     ]
-    
-    # Ensure at least 4 activity items (pad with static ones if needed)
-    while len(liveActivity) < 4:
-        liveActivity.append({
-            "time": "Monitoring",
-            "action": "System monitoring active",
-            "zone": "Security Pipeline",
-            "level": "Info",
-        })
-    
-    # Count alerts by severity
-    severity_counts = {}
-    for severity in ["Critical", "High", "Medium", "Low"]:
-        count = db.query(Alert).filter(Alert.severity == severity).count()
-        severity_counts[severity] = max(1, count)  # Ensure at least 1 for visualization
-    
-    severityData = [
-        {"name": "Critical", "value": severity_counts["Critical"], "color": "#ef4444"},
-        {"name": "High", "value": severity_counts["High"], "color": "#f97316"},
-        {"name": "Medium", "value": severity_counts["Medium"], "color": "#a855f7"},
-        {"name": "Low", "value": severity_counts["Low"], "color": "#22c55e"},
+
+    kibana_configured = bool(pipeline_info.get("kibana_url"))
+    kibana_snapshot = [
+        {
+            "label": "Kibana Configured",
+            "value": "Yes" if kibana_configured else "No",
+        },
+        {
+            "label": "Kibana URL",
+            "value": str(pipeline_info.get("kibana_url") or "Not configured"),
+        },
+        {
+            "label": "Data View / Index",
+            "value": "Available" if bool(elastic_health.get("index_exists", False)) else "Unavailable",
+        },
+        {
+            "label": "Analytics Endpoint",
+            "value": "Healthy" if elastic_summary.get("status") == "success" else "Degraded",
+        },
+        {
+            "label": "Last Sync",
+            "value": str(elastic_health.get("last_indexed_event_timestamp") or "No indexed event yet"),
+        },
     ]
-    
-    # Build alerts over time (aggregated by hour for last 24 hours)
-    alerts_over_time = []
-    for i in range(23, -1, -1):
-        hour_start = now.replace(hour=i, minute=0, second=0, microsecond=0)
-        hour_end = hour_start + timedelta(hours=1)
-        count = db.query(Alert).filter(
-            Alert.created_at >= hour_start,
-            Alert.created_at < hour_end,
-        ).count()
-        alerts_over_time.append({
-            "hour": f"{i:02d}:00",
-            "alerts": max(0, count),
-        })
-    
-    # Compute security score based on active alerts and devices
-    base_score = 100
-    alert_penalty = min(active_alerts * 5, 40)  # Up to 40 points for alerts
-    offline_penalty = max(0, ((total_devices - devices_online) / max(1, total_devices)) * 20)
-    security_score = max(0, base_score - alert_penalty - int(offline_penalty))
+
+    kibana_status_note = {
+        "title": "Analytics link ready"
+        if kibana_configured
+        else "Kibana not configured",
+        "detail": "Kibana URL configured and accessible from backend settings"
+        if kibana_configured
+        else "Set KIBANA_URL to enable direct analytics links",
+    }
     
     return {
         "status": "success",
@@ -113,11 +343,17 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
                 "active_alerts": active_alerts,
                 "intrusion_events_today": intrusion_events_today,
                 "failed_access_attempts": failed_access_attempts,
-                "security_score": security_score,
+                "critical_incidents_24h": critical_incidents,
+                "events_last_24h": len(events_last_24h),
             },
             "alerts_over_time": alerts_over_time,
+            "eventsByZoneData": events_by_zone,
+            "deviceHealth": device_health,
             "recentAlerts": recent_alerts,
-            "liveActivity": liveActivity,
-            "severityData": severityData,
+            "liveActivity": live_activity,
+            "severityData": severity_data,
+            "elasticsearchPipeline": elasticsearch_pipeline,
+            "kibanaSnapshot": kibana_snapshot,
+            "kibanaStatusNote": kibana_status_note,
         },
     }

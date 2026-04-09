@@ -66,7 +66,8 @@ function buildDashboardViewModel(data) {
   const activeAlerts = Number(summary.active_alerts ?? 0)
   const intrusionEventsToday = Number(summary.intrusion_events_today ?? 0)
   const failedAccessAttempts = Number(summary.failed_access_attempts ?? 0)
-  const securityScore = Number(summary.security_score ?? 0)
+  const criticalIncidents24h = Number(summary.critical_incidents_24h ?? 0)
+  const eventsLast24h = Number(summary.events_last_24h ?? 0)
 
   const alertsOverTimeData = Array.isArray(data?.alerts_over_time)
     ? data.alerts_over_time
@@ -76,7 +77,7 @@ function buildDashboardViewModel(data) {
     {
       title: 'Total Devices',
       value: String(totalDevices),
-      delta: '+2 this week',
+      delta: 'Registered endpoints',
       icon: House,
     },
     {
@@ -97,120 +98,52 @@ function buildDashboardViewModel(data) {
     {
       title: 'Intrusion Events Today',
       value: String(intrusionEventsToday),
-      delta: '24-hour window',
+      delta: 'Since local midnight',
       icon: Radar,
     },
     {
       title: 'Failed Access Attempts',
       value: String(failedAccessAttempts),
-      delta: 'Authentication channel',
+      delta: 'Detected today',
       icon: DoorClosed,
     },
     {
-      title: 'Security Score',
-      value: `${securityScore} / 100`,
-      delta: securityScore >= 90 ? 'Excellent posture' : 'Needs review',
+      title: 'Critical Incidents (24h)',
+      value: String(criticalIncidents24h),
+      delta: `${eventsLast24h} events in last 24h`,
       icon: Shield,
     },
   ]
 
   const severityData = Array.isArray(data?.severityData)
     ? data.severityData
-    : [
-        { name: 'Critical', value: Math.max(1, Math.round(activeAlerts * 0.2)), color: '#ef4444' },
-        { name: 'High', value: Math.max(1, Math.round(activeAlerts * 0.4)), color: '#f97316' },
-        { name: 'Medium', value: Math.max(1, Math.round(activeAlerts * 0.7)), color: '#a855f7' },
-        {
-          name: 'Low',
-          value: Math.max(1, Math.max(activeAlerts, 1) * 2),
-          color: '#22c55e',
-        },
-      ]
+    : []
 
-  const eventsByZoneData = [
-    { zone: 'Front Door', events: Math.max(1, Math.round(intrusionEventsToday * 0.38)) },
-    { zone: 'Garage', events: Math.max(1, Math.round(intrusionEventsToday * 0.27)) },
-    { zone: 'Backyard', events: Math.max(1, Math.round(intrusionEventsToday * 0.2)) },
-    { zone: 'Living Room', events: Math.max(1, Math.round(intrusionEventsToday * 0.1)) },
-    { zone: 'Hallway', events: Math.max(1, Math.round(intrusionEventsToday * 0.05)) },
-  ]
+  const eventsByZoneData = Array.isArray(data?.eventsByZoneData)
+    ? data.eventsByZoneData
+    : []
 
-  const offlineCount = Math.max(0, totalDevices - devicesOnline)
-  const warningCount = Math.max(0, Math.min(totalDevices, activeAlerts * 2))
-  const healthyCount = Math.max(0, totalDevices - offlineCount - warningCount)
-  const deviceHealth = [
-    { label: 'Healthy', value: healthyCount, color: 'text-emerald-300' },
-    { label: 'Warning', value: warningCount, color: 'text-amber-300' },
-    { label: 'Offline', value: offlineCount, color: 'text-rose-300' },
-  ]
+  const deviceHealth = Array.isArray(data?.deviceHealth)
+    ? data.deviceHealth
+    : []
 
   const liveActivity = Array.isArray(data?.liveActivity)
     ? data.liveActivity
-    : [
-        {
-          time: 'Just now',
-          action: 'Dashboard telemetry synced',
-          zone: 'Security Pipeline',
-          level: 'Info',
-        },
-        {
-          time: '1 min ago',
-          action: 'Active alert count updated',
-          zone: 'SOC Queue',
-          level: activeAlerts > 0 ? 'Medium' : 'Info',
-        },
-        {
-          time: '2 min ago',
-          action: 'Device heartbeat snapshot received',
-          zone: 'Gateway Monitor',
-          level: 'Info',
-        },
-        {
-          time: '3 min ago',
-          action: 'Intrusion event rollup completed',
-          zone: 'Event Processor',
-          level: 'Info',
-        },
-      ]
+    : []
 
   const recentAlerts = Array.isArray(data?.recentAlerts)
     ? data.recentAlerts
-    : [
-        {
-          id: 'ALT-3217',
-          type: 'Intrusion Attempt',
-          zone: 'Front Door',
-          severity: activeAlerts > 2 ? 'Critical' : 'High',
-          status: activeAlerts > 0 ? 'Investigating' : 'Resolved',
-        },
-        {
-          id: 'ALT-3215',
-          type: 'Access Denied Burst',
-          zone: 'Garage Entry',
-          severity: 'High',
-          status: activeAlerts > 1 ? 'Contained' : 'Resolved',
-        },
-        {
-          id: 'ALT-3212',
-          type: 'Unusual Motion Pattern',
-          zone: 'Backyard',
-          severity: 'Medium',
-          status: 'Monitoring',
-        },
-      ]
+    : []
 
-  const elasticsearchPipeline = [
-    { name: 'Ingest Pipeline', status: 'Healthy', metric: '1,842 docs/min' },
-    { name: 'Indexing Latency', status: 'Stable', metric: '148 ms avg' },
-    { name: 'Shard Allocation', status: 'Optimal', metric: '12/12 active' },
-  ]
+  const elasticsearchPipeline = Array.isArray(data?.elasticsearchPipeline)
+    ? data.elasticsearchPipeline
+    : []
 
-  const kibanaSnapshot = [
-    { label: 'Saved Dashboards', value: '14' },
-    { label: 'Detection Rules', value: '27' },
-    { label: 'Active Visualizations', value: '39' },
-    { label: 'Last Sync', value: '1 min ago' },
-  ]
+  const kibanaSnapshot = Array.isArray(data?.kibanaSnapshot)
+    ? data.kibanaSnapshot
+    : []
+
+  const kibanaStatusNote = data?.kibanaStatusNote ?? null
 
   return {
     totalDevices,
@@ -223,6 +156,7 @@ function buildDashboardViewModel(data) {
     recentAlerts,
     elasticsearchPipeline,
     kibanaSnapshot,
+    kibanaStatusNote,
   }
 }
 
@@ -574,6 +508,9 @@ function DashboardPage() {
               </BarChart>
             </ResponsiveContainer>
           </div>
+          {viewModel.eventsByZoneData.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-400">No events recorded today.</p>
+          ) : null}
         </SectionCard>
 
         <SectionCard
@@ -601,6 +538,9 @@ function DashboardPage() {
                 </div>
               </div>
             ))}
+            {viewModel.deviceHealth.length === 0 ? (
+              <p className="text-sm text-slate-400">No device records available.</p>
+            ) : null}
           </div>
         </SectionCard>
 
@@ -625,6 +565,9 @@ function DashboardPage() {
                 <p className="mt-1 text-xs text-slate-400">{item.zone}</p>
               </div>
             ))}
+            {viewModel.liveActivity.length === 0 ? (
+              <p className="text-sm text-slate-400">No recent events or alerts.</p>
+            ) : null}
           </div>
         </SectionCard>
       </section>
@@ -658,6 +601,9 @@ function DashboardPage() {
                 </p>
               </div>
             ))}
+            {viewModel.recentAlerts.length === 0 ? (
+              <p className="text-sm text-slate-400">No alerts have been generated yet.</p>
+            ) : null}
           </div>
         </SectionCard>
 
@@ -680,6 +626,9 @@ function DashboardPage() {
                 <p className="mt-1 text-sm font-medium text-violet-200">{item.metric}</p>
               </div>
             ))}
+            {viewModel.elasticsearchPipeline.length === 0 ? (
+              <p className="text-sm text-slate-400">Pipeline status is unavailable.</p>
+            ) : null}
           </div>
         </SectionCard>
 
@@ -701,15 +650,18 @@ function DashboardPage() {
                 <span className="text-sm font-semibold text-slate-100">{item.value}</span>
               </div>
             ))}
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
-              <div className="mb-1 flex items-center gap-2">
-                <BadgeCheck size={15} />
-                <span className="font-medium">Analytics sync healthy</span>
+            {viewModel.kibanaStatusNote ? (
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+                <div className="mb-1 flex items-center gap-2">
+                  <BadgeCheck size={15} />
+                  <span className="font-medium">{viewModel.kibanaStatusNote.title}</span>
+                </div>
+                <p className="text-xs text-emerald-100/80">{viewModel.kibanaStatusNote.detail}</p>
               </div>
-              <p className="text-xs text-emerald-100/80">
-                No ingestion delays detected in the last 30 minutes.
-              </p>
-            </div>
+            ) : null}
+            {viewModel.kibanaSnapshot.length === 0 ? (
+              <p className="text-sm text-slate-400">Kibana details are unavailable.</p>
+            ) : null}
           </div>
         </SectionCard>
       </section>
