@@ -30,4 +30,14 @@ export async function fetchDevices() {
   return payload.data
 }
 
+export async function fetchAlerts() {
+  const payload = await apiGet('/api/alerts')
+
+  if (!payload || payload.status !== 'success' || !Array.isArray(payload.data)) {
+    throw new Error('Invalid alerts response format')
+  }
+
+  return payload.data
+}
+
 export { API_BASE_URL }

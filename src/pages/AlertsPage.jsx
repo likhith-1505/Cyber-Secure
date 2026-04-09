@@ -1,82 +1,23 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AlertOctagon, Database, Lock, Radar, Search, ShieldAlert, Video } from 'lucide-react'
+import { fetchAlerts } from '../services/api'
 
 const severityFilters = ['All', 'Critical', 'High', 'Medium', 'Low']
 const statusFilters = ['All', 'Open', 'Investigating', 'Resolved']
 const sourceTypeFilters = ['All', 'Camera', 'Lock', 'Gateway', 'Sensor', 'Elasticsearch']
 
-const alerts = [
-  {
-    id: 'ALT-4101',
-    title: 'Intrusion detected at Front Door',
-    severity: 'Critical',
-    sourceDevice: 'Front Door Camera',
-    sourceType: 'Camera',
-    timestamp: '2026-04-09 14:12:25',
-    location: 'Front Door',
-    status: 'Investigating',
-  },
-  {
-    id: 'ALT-4097',
-    title: 'Unknown device communication attempt',
-    severity: 'High',
-    sourceDevice: 'Home Security Gateway',
-    sourceType: 'Gateway',
-    timestamp: '2026-04-09 13:58:10',
-    location: 'Network Segment A',
-    status: 'Open',
-  },
-  {
-    id: 'ALT-4095',
-    title: 'Repeated failed lock access attempts',
-    severity: 'High',
-    sourceDevice: 'Main Door Smart Lock',
-    sourceType: 'Lock',
-    timestamp: '2026-04-09 13:44:08',
-    location: 'Main Door',
-    status: 'Open',
-  },
-  {
-    id: 'ALT-4089',
-    title: 'Suspicious motion during Away Mode',
-    severity: 'Medium',
-    sourceDevice: 'Living Room Motion Sensor',
-    sourceType: 'Sensor',
-    timestamp: '2026-04-09 13:26:44',
-    location: 'Living Room',
-    status: 'Investigating',
-  },
-  {
-    id: 'ALT-4084',
-    title: 'Camera feed interruption',
-    severity: 'Medium',
-    sourceDevice: 'Backyard Camera',
-    sourceType: 'Camera',
-    timestamp: '2026-04-09 13:11:03',
-    location: 'Backyard',
-    status: 'Resolved',
-  },
-  {
-    id: 'ALT-4078',
-    title: 'Elasticsearch ingestion delay warning',
-    severity: 'Low',
-    sourceDevice: 'Security Data Pipeline',
-    sourceType: 'Elasticsearch',
-    timestamp: '2026-04-09 12:49:56',
-    location: 'Telemetry Cluster',
-    status: 'Resolved',
-  },
-  {
-    id: 'ALT-4075',
-    title: 'Device authentication failure',
-    severity: 'High',
-    sourceDevice: 'Edge Event Collector',
-    sourceType: 'Gateway',
-    timestamp: '2026-04-09 12:41:19',
-    location: 'Networking Rack',
-    status: 'Investigating',
-  },
-]
+function normalizeAlerts(data) {
+  return data.map((alert) => ({
+    id: alert.id,
+    title: alert.title,
+    severity: alert.severity,
+    sourceDevice: alert.source_device,
+    sourceType: alert.source_type,
+    timestamp: alert.timestamp,
+    location: alert.location,
+    status: alert.status,
+  }))
+}
 
 function getSourceIcon(type) {
   switch (type) {
@@ -116,10 +57,31 @@ function OverviewCard({ label, value, accent }) {
 }
 
 function AlertsPage() {
+  const [alerts, setAlerts] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [severityFilter, setSeverityFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
   const [sourceTypeFilter, setSourceTypeFilter] = useState('All')
+
+  const loadAlerts = async () => {
+    setIsLoading(true)
+    setError('')
+
+    try {
+      const response = await fetchAlerts()
+      setAlerts(normalizeAlerts(response))
+    } catch (_err) {
+      setError('Unable to load alerts data. Please try again.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadAlerts()
+  }, [])
 
   const filteredAlerts = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -147,6 +109,32 @@ function AlertsPage() {
     (alert) => alert.status === 'Investigating',
   ).length
   const criticalCount = filteredAlerts.filter((alert) => alert.severity === 'Critical').length
+
+  if (isLoading) {
+    return (
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-6 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)]">
+        <div className="flex items-center gap-3 text-slate-300">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-violet-400 border-t-transparent" />
+          <p className="text-sm">Loading alerts data...</p>
+        </div>
+      </section>
+    )
+  }
+
+  if (error) {
+    return (
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-6 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)]">
+        <p className="text-sm text-slate-300">{error}</p>
+        <button
+          type="button"
+          onClick={loadAlerts}
+          className="mt-3 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-2 text-sm text-violet-200 hover:bg-violet-500/20"
+        >
+          Retry
+        </button>
+      </section>
+    )
+  }
 
   return (
     <div className="space-y-6">
