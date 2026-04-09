@@ -1,11 +1,307 @@
-import PagePlaceholder from '../components/ui/PagePlaceholder'
+import { useMemo, useState } from 'react'
+import { AlertOctagon, Database, Lock, Radar, Search, ShieldAlert, Video } from 'lucide-react'
+
+const severityFilters = ['All', 'Critical', 'High', 'Medium', 'Low']
+const statusFilters = ['All', 'Open', 'Investigating', 'Resolved']
+const sourceTypeFilters = ['All', 'Camera', 'Lock', 'Gateway', 'Sensor', 'Elasticsearch']
+
+const alerts = [
+  {
+    id: 'ALT-4101',
+    title: 'Intrusion detected at Front Door',
+    severity: 'Critical',
+    sourceDevice: 'Front Door Camera',
+    sourceType: 'Camera',
+    timestamp: '2026-04-09 14:12:25',
+    location: 'Front Door',
+    status: 'Investigating',
+  },
+  {
+    id: 'ALT-4097',
+    title: 'Unknown device communication attempt',
+    severity: 'High',
+    sourceDevice: 'Home Security Gateway',
+    sourceType: 'Gateway',
+    timestamp: '2026-04-09 13:58:10',
+    location: 'Network Segment A',
+    status: 'Open',
+  },
+  {
+    id: 'ALT-4095',
+    title: 'Repeated failed lock access attempts',
+    severity: 'High',
+    sourceDevice: 'Main Door Smart Lock',
+    sourceType: 'Lock',
+    timestamp: '2026-04-09 13:44:08',
+    location: 'Main Door',
+    status: 'Open',
+  },
+  {
+    id: 'ALT-4089',
+    title: 'Suspicious motion during Away Mode',
+    severity: 'Medium',
+    sourceDevice: 'Living Room Motion Sensor',
+    sourceType: 'Sensor',
+    timestamp: '2026-04-09 13:26:44',
+    location: 'Living Room',
+    status: 'Investigating',
+  },
+  {
+    id: 'ALT-4084',
+    title: 'Camera feed interruption',
+    severity: 'Medium',
+    sourceDevice: 'Backyard Camera',
+    sourceType: 'Camera',
+    timestamp: '2026-04-09 13:11:03',
+    location: 'Backyard',
+    status: 'Resolved',
+  },
+  {
+    id: 'ALT-4078',
+    title: 'Elasticsearch ingestion delay warning',
+    severity: 'Low',
+    sourceDevice: 'Security Data Pipeline',
+    sourceType: 'Elasticsearch',
+    timestamp: '2026-04-09 12:49:56',
+    location: 'Telemetry Cluster',
+    status: 'Resolved',
+  },
+  {
+    id: 'ALT-4075',
+    title: 'Device authentication failure',
+    severity: 'High',
+    sourceDevice: 'Edge Event Collector',
+    sourceType: 'Gateway',
+    timestamp: '2026-04-09 12:41:19',
+    location: 'Networking Rack',
+    status: 'Investigating',
+  },
+]
+
+function getSourceIcon(type) {
+  switch (type) {
+    case 'Camera':
+      return Video
+    case 'Lock':
+      return Lock
+    case 'Gateway':
+      return Radar
+    case 'Elasticsearch':
+      return Database
+    default:
+      return ShieldAlert
+  }
+}
+
+function getSeverityClasses(severity) {
+  if (severity === 'Critical') return 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+  if (severity === 'High') return 'border-orange-500/40 bg-orange-500/10 text-orange-200'
+  if (severity === 'Medium') return 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+  return 'border-violet-500/40 bg-violet-500/10 text-violet-200'
+}
+
+function getStatusClasses(status) {
+  if (status === 'Open') return 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+  if (status === 'Investigating') return 'border-violet-500/40 bg-violet-500/10 text-violet-200'
+  return 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+}
+
+function OverviewCard({ label, value, accent }) {
+  return (
+    <article className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-[0_10px_30px_rgba(15,23,42,0.35)]">
+      <p className="text-xs uppercase tracking-[0.17em] text-slate-400">{label}</p>
+      <p className={`mt-2 text-2xl font-semibold ${accent}`}>{value}</p>
+    </article>
+  )
+}
 
 function AlertsPage() {
+  const [search, setSearch] = useState('')
+  const [severityFilter, setSeverityFilter] = useState('All')
+  const [statusFilter, setStatusFilter] = useState('All')
+  const [sourceTypeFilter, setSourceTypeFilter] = useState('All')
+
+  const filteredAlerts = useMemo(() => {
+    const query = search.trim().toLowerCase()
+
+    return alerts.filter((alert) => {
+      const matchesSearch =
+        query.length === 0 ||
+        alert.title.toLowerCase().includes(query) ||
+        alert.sourceDevice.toLowerCase().includes(query) ||
+        alert.location.toLowerCase().includes(query) ||
+        alert.id.toLowerCase().includes(query)
+
+      const matchesSeverity =
+        severityFilter === 'All' || alert.severity === severityFilter
+      const matchesStatus = statusFilter === 'All' || alert.status === statusFilter
+      const matchesSourceType =
+        sourceTypeFilter === 'All' || alert.sourceType === sourceTypeFilter
+
+      return matchesSearch && matchesSeverity && matchesStatus && matchesSourceType
+    })
+  }, [search, severityFilter, statusFilter, sourceTypeFilter])
+
+  const openCount = filteredAlerts.filter((alert) => alert.status === 'Open').length
+  const investigatingCount = filteredAlerts.filter(
+    (alert) => alert.status === 'Investigating',
+  ).length
+  const criticalCount = filteredAlerts.filter((alert) => alert.severity === 'Critical').length
+
   return (
-    <PagePlaceholder
-      title="Intrusion Alerts"
-      description="This page will show active and historical alert workflows, allowing teams to triage incidents and track response lifecycle."
-    />
+    <div className="space-y-6">
+      <section className="grid gap-4 sm:grid-cols-3">
+        <OverviewCard label="Open Alerts" value={openCount} accent="text-rose-300" />
+        <OverviewCard
+          label="Investigating"
+          value={investigatingCount}
+          accent="text-violet-300"
+        />
+        <OverviewCard label="Critical" value={criticalCount} accent="text-orange-300" />
+      </section>
+
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-5 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)] md:p-6">
+        <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-100">Security Alert Center</h2>
+            <p className="text-sm text-slate-400">
+              Triage and monitor active threats across home devices and data pipeline.
+            </p>
+          </div>
+          <div className="inline-flex items-center gap-2 rounded-xl border border-violet-500/35 bg-violet-500/10 px-3 py-2 text-xs text-violet-200">
+            <AlertOctagon size={14} />
+            SOC view enabled
+          </div>
+        </div>
+
+        <div className="grid gap-3 lg:grid-cols-4">
+          <label className="relative block">
+            <Search
+              size={15}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+            />
+            <input
+              type="text"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search alerts, source, location"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950/80 py-2.5 pl-9 pr-3 text-sm text-slate-100 outline-none ring-violet-500/50 placeholder:text-slate-500 focus:ring-2"
+            />
+          </label>
+
+          <select
+            value={severityFilter}
+            onChange={(event) => setSeverityFilter(event.target.value)}
+            className="rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2.5 text-sm text-slate-200 outline-none ring-violet-500/50 focus:ring-2"
+          >
+            {severityFilters.map((severity) => (
+              <option key={severity} value={severity}>
+                {severity}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            className="rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2.5 text-sm text-slate-200 outline-none ring-violet-500/50 focus:ring-2"
+          >
+            {statusFilters.map((status) => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={sourceTypeFilter}
+            onChange={(event) => setSourceTypeFilter(event.target.value)}
+            className="rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2.5 text-sm text-slate-200 outline-none ring-violet-500/50 focus:ring-2"
+          >
+            {sourceTypeFilters.map((sourceType) => (
+              <option key={sourceType} value={sourceType}>
+                {sourceType}
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/55 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)]">
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-left text-sm">
+            <thead className="bg-slate-950/70 text-xs uppercase tracking-[0.16em] text-slate-400">
+              <tr>
+                <th className="px-4 py-3">Alert</th>
+                <th className="px-4 py-3">Severity</th>
+                <th className="px-4 py-3">Source</th>
+                <th className="px-4 py-3">Timestamp</th>
+                <th className="px-4 py-3">Location</th>
+                <th className="px-4 py-3">Status</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {filteredAlerts.map((alert) => {
+                const SourceIcon = getSourceIcon(alert.sourceType)
+
+                return (
+                  <tr key={alert.id} className="border-t border-slate-800/90 text-slate-200">
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <span className="rounded-lg border border-violet-500/30 bg-violet-500/10 p-2 text-violet-300">
+                          <SourceIcon size={15} />
+                        </span>
+                        <div>
+                          <p className="font-medium text-slate-100">{alert.title}</p>
+                          <p className="text-xs text-slate-400">{alert.id}</p>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={[
+                          'rounded-full border px-2.5 py-1 text-xs',
+                          getSeverityClasses(alert.severity),
+                        ].join(' ')}
+                      >
+                        {alert.severity}
+                      </span>
+                    </td>
+
+                    <td className="px-4 py-3.5">
+                      <p>{alert.sourceDevice}</p>
+                      <p className="text-xs text-slate-400">{alert.sourceType}</p>
+                    </td>
+
+                    <td className="px-4 py-3.5 text-slate-300">{alert.timestamp}</td>
+                    <td className="px-4 py-3.5 text-slate-300">{alert.location}</td>
+
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={[
+                          'rounded-full border px-2.5 py-1 text-xs',
+                          getStatusClasses(alert.status),
+                        ].join(' ')}
+                      >
+                        {alert.status}
+                      </span>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {filteredAlerts.length === 0 ? (
+          <div className="px-4 py-10 text-center text-sm text-slate-400">
+            No alerts match your current filters.
+          </div>
+        ) : null}
+      </section>
+    </div>
   )
 }
 

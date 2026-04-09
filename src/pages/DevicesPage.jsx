@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Camera, Cpu, Radio, Router, ShieldCheck, Siren, WifiOff } from 'lucide-react'
+import { Camera, Cpu, Radio, Router, ShieldCheck, WifiOff } from 'lucide-react'
 
 const deviceTypes = [
   'All',
