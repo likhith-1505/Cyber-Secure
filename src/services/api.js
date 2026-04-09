@@ -70,4 +70,14 @@ export async function fetchMonitoring() {
   return payload.data
 }
 
+export async function fetchIntegrations() {
+  const payload = await apiGet('/api/integrations')
+
+  if (!payload || payload.status !== 'success' || !Array.isArray(payload.data)) {
+    throw new Error('Invalid integrations response format')
+  }
+
+  return payload.data
+}
+
 export { API_BASE_URL }

@@ -8,72 +8,8 @@ import {
   Radar,
   Settings,
 } from 'lucide-react'
-
-const integrations = [
-  {
-    name: 'Elasticsearch',
-    purpose: 'Indexes device telemetry and security events for fast query and detection workflows.',
-    status: 'Connected',
-    lastSync: '20 sec ago',
-    health: 'Healthy',
-    details: 'Cluster: home-sec-events-prod • 12 shards active',
-    icon: Database,
-  },
-  {
-    name: 'Kibana',
-    purpose: 'Provides analytics visualizations and incident investigation dashboards.',
-    status: 'Connected',
-    lastSync: '45 sec ago',
-    health: 'Healthy',
-    details: 'Workspace: SOC Overview • Auto-refresh 30s',
-    icon: Radar,
-  },
-  {
-    name: 'Device Gateway',
-    purpose: 'Coordinates smart home endpoints, heartbeat checks, and command relay.',
-    status: 'Connected',
-    lastSync: '8 sec ago',
-    health: 'Stable',
-    details: '48 registered devices • 44 currently online',
-    icon: Cable,
-  },
-  {
-    name: 'Notification Service',
-    purpose: 'Delivers push and in-app alerts for high priority intrusion events.',
-    status: 'Connected',
-    lastSync: '1 min ago',
-    health: 'Healthy',
-    details: 'Delivery success: 98.7% over last 24h',
-    icon: BellRing,
-  },
-  {
-    name: 'Email Alerts',
-    purpose: 'Sends escalation emails for unresolved incidents and operator summaries.',
-    status: 'Connected',
-    lastSync: '2 min ago',
-    health: 'Warning',
-    details: 'Fallback queue active • minor delay detected',
-    icon: Mail,
-  },
-  {
-    name: 'Camera Stream Pipeline',
-    purpose: 'Processes camera frames for motion and human detection event creation.',
-    status: 'Connected',
-    lastSync: '14 sec ago',
-    health: 'Stable',
-    details: '7 streams registered • 1 low-light jitter',
-    icon: Camera,
-  },
-  {
-    name: 'Future SIEM / Webhook',
-    purpose: 'Reserved for enterprise SIEM forwarding and outbound security webhook triggers.',
-    status: 'Planned',
-    lastSync: 'Not configured',
-    health: 'Pending',
-    details: 'Placeholder integration slot for next phase',
-    icon: PlugZap,
-  },
-]
+import { useEffect, useState } from 'react'
+import { fetchIntegrations } from '../services/api'
 
 function getStatusChipClasses(status) {
   if (status === 'Connected') {
@@ -104,6 +40,76 @@ function getHealthChipClasses(health) {
 }
 
 function IntegrationsPage() {
+  const [integrations, setIntegrations] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  function normalizeIntegrations(data) {
+    const iconMap = {
+      BellRing,
+      Cable,
+      Camera,
+      Database,
+      Mail,
+      PlugZap,
+      Radar,
+    }
+
+    return data.map((integration) => ({
+      name: integration.name,
+      purpose: integration.purpose,
+      status: integration.status,
+      lastSync: integration.last_sync,
+      health: integration.health,
+      details: integration.details,
+      icon: iconMap[integration.icon] || Database,
+    }))
+  }
+
+  const loadIntegrations = async () => {
+    setIsLoading(true)
+    setError('')
+
+    try {
+      const payload = await fetchIntegrations()
+      setIntegrations(normalizeIntegrations(payload))
+    } catch (_err) {
+      setError('Unable to load integrations. Please try again.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadIntegrations()
+  }, [])
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <div className="space-y-4 text-center">
+          <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-slate-700 border-t-violet-500" />
+          <p className="text-slate-400">Loading integrations...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-6">
+        <p className="text-sm text-red-200">{error}</p>
+        <button
+          type="button"
+          onClick={loadIntegrations}
+          className="mt-4 rounded-lg border border-red-500/50 bg-red-500/10 px-4 py-2 text-sm text-red-200 transition hover:bg-red-500/20"
+        >
+          Retry
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-5 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)] md:p-6">
