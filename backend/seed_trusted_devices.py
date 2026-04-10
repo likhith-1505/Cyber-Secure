@@ -8,7 +8,8 @@ Example usage:
 """
 
 import secrets
-from sqlalchemy.orm import Session
+
+from app.db.init_db import init_db
 from app.db.session import SessionLocal
 from app.models import Device
 
@@ -20,6 +21,8 @@ def generate_api_key(length: int = 32) -> str:
 
 def seed_devices():
     """Seed initial trusted devices with API keys."""
+    # Ensure tables/columns exist even if DB was deleted or is from older schema.
+    init_db()
     db = SessionLocal()
 
     try:
