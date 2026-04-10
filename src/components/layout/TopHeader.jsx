@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { pageTitles } from '../../config/navigation'
 import NotificationToastStack from '../notifications/NotificationToastStack'
+import { getAlertSeverityBadgeClasses } from '../../utils/alertStyles'
 import {
   clearAllNotifications,
   fetchNotifications,
@@ -10,23 +11,6 @@ import {
   markNotificationRead,
   subscribeSecurityDataChanged,
 } from '../../services/api'
-
-
-function getSeverityClasses(severity) {
-  if (severity === 'Critical') {
-    return 'border-rose-500/35 bg-rose-500/10 text-rose-200'
-  }
-  if (severity === 'High') {
-    return 'border-amber-500/35 bg-amber-500/10 text-amber-200'
-  }
-  if (severity === 'Medium') {
-    return 'border-violet-500/40 bg-violet-500/10 text-violet-200'
-  }
-  if (severity === 'Low') {
-    return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
-  }
-  return 'border-slate-500/35 bg-slate-500/10 text-slate-200'
-}
 
 function TopHeader({ onOpenMenu }) {
   const location = useLocation()
@@ -299,7 +283,7 @@ function TopHeader({ onOpenMenu }) {
                           <span
                             className={[
                               'rounded-full border px-2 py-0.5 text-[10px]',
-                              getSeverityClasses(item.severity),
+                              getAlertSeverityBadgeClasses(item.severity),
                             ].join(' ')}
                           >
                             {item.severity}

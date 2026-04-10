@@ -1,6 +1,30 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Camera, Cpu, Radio, Router, ShieldCheck, WifiOff } from 'lucide-react'
+import { Camera, Clock, Cpu, Radio, Router, ShieldCheck, WifiOff } from 'lucide-react'
 import { fetchDevices } from '../services/api'
+import { getAlertSeverityBadgeClasses } from '../utils/alertStyles'
+
+const DEVICE_ONLINE_WINDOW_MS = 2 * 60 * 60 * 1000
+
+function deriveDeviceStatus(device) {
+  const totalEvents = Number(device.total_events || 0)
+  const totalAlerts = Number(device.total_alerts || 0)
+  const hasActivity = totalEvents > 0 || totalAlerts > 0
+
+  const parsedLastSeen = device.last_seen_timestamp ? new Date(device.last_seen_timestamp) : null
+  const hasValidTimestamp =
+    parsedLastSeen instanceof Date && !Number.isNaN(parsedLastSeen.getTime())
+
+  if (hasValidTimestamp) {
+    const ageMs = Math.max(0, Date.now() - parsedLastSeen.getTime())
+    return ageMs <= DEVICE_ONLINE_WINDOW_MS ? 'Online' : 'Offline'
+  }
+
+  if (!hasActivity) {
+    return 'Unknown'
+  }
+
+  return 'Unknown'
+}
 
 function normalizeDevices(data) {
   return data.map((device) => ({
@@ -10,7 +34,7 @@ function normalizeDevices(data) {
     sourceType: device.source_type || device.device_type || device.type || 'Unknown',
     sensorType: device.sensor_type || null,
     location: device.room_location || device.location || 'Unknown',
-    status: device.status || 'Unknown',
+    status: deriveDeviceStatus(device),
     lastSeen: device.last_seen || 'Unknown',
     lastSeenTimestamp: device.last_seen_timestamp || null,
     securityState: device.security_status || device.security_state || 'Unknown',
@@ -58,11 +82,7 @@ function getPillClasses(value, category) {
   }
 
   if (category === 'severity') {
-    if (value === 'Critical') return 'border-rose-500/35 bg-rose-500/10 text-rose-200'
-    if (value === 'High') return 'border-amber-500/35 bg-amber-500/10 text-amber-200'
-    if (value === 'Medium') return 'border-violet-500/40 bg-violet-500/10 text-violet-200'
-    if (value === 'Low') return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
-    return 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+    return getAlertSeverityBadgeClasses(value)
   }
 
   if (value === 'Indexed') return 'border-violet-500/40 bg-violet-500/10 text-violet-200'
@@ -97,6 +117,7 @@ function DevicesPage() {
   const [typeFilter, setTypeFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
   const [securityFilter, setSecurityFilter] = useState('All')
+  const [lastRefresh, setLastRefresh] = useState(null)
 
   const loadDevices = async () => {
     setIsLoading(true)
@@ -106,6 +127,7 @@ function DevicesPage() {
       const response = await fetchDevices()
       setDevices(normalizeDevices(response.devices || []))
       setMeta(response.meta || {})
+      setLastRefresh(new Date())
     } catch (_err) {
       setError('Unable to load devices data. Please try again.')
     } finally {
@@ -186,13 +208,21 @@ function DevicesPage() {
               Monitor endpoint availability, telemetry indexing, and security posture.
             </p>
           </div>
-          <div className="inline-flex items-center gap-2 rounded-xl border border-violet-500/35 bg-violet-500/10 px-3 py-2 text-xs text-violet-200">
-            <ShieldCheck size={14} />
-            {meta.elasticsearch_connected
-              ? 'Elasticsearch connected'
-              : 'Elasticsearch disconnected'}
-            {' • '}
-            {meta.kibana_configured ? 'Kibana configured' : 'Kibana not configured'}
+          <div className="flex items-center gap-2">
+            {lastRefresh ? (
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
+                <Clock size={12} />
+                Last updated {lastRefresh.toLocaleTimeString()}
+              </div>
+            ) : null}
+            <div className="inline-flex items-center gap-2 rounded-xl border border-violet-500/35 bg-violet-500/10 px-3 py-2 text-xs text-violet-200">
+              <ShieldCheck size={14} />
+              {meta.elasticsearch_connected
+                ? 'Elasticsearch connected'
+                : 'Elasticsearch disconnected'}
+              {' • '}
+              {meta.kibana_configured ? 'Kibana configured' : 'Kibana not configured'}
+            </div>
           </div>
         </div>
 

@@ -1,6 +1,7 @@
 import {
   Activity,
   AlertTriangle,
+  Clock,
   CircleGauge,
   Database,
   ShieldAlert,
@@ -56,6 +57,7 @@ function AnalyticsPage() {
   })
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+  const [lastUpdated, setLastUpdated] = useState(null)
 
   function normalizeAnalytics(data) {
     return {
@@ -77,6 +79,7 @@ function AnalyticsPage() {
       const response = await fetchAnalytics()
       const normalized = normalizeAnalytics(response)
       setAnalytics(normalized)
+      setLastUpdated(new Date())
     } catch (_err) {
       setError('Unable to load analytics. Please try again.')
     } finally {
@@ -125,6 +128,15 @@ function AnalyticsPage() {
 
   return (
     <div className="space-y-6">
+      {lastUpdated ? (
+        <div className="flex justify-end">
+          <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
+            <Clock size={12} />
+            Last updated {lastUpdated.toLocaleTimeString()}
+          </div>
+        </div>
+      ) : null}
+
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {summaryCards.map((card) => {
           const Icon = card.icon

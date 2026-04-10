@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertOctagon, Clock, Database, Lock, Radar, RefreshCw, Search, ShieldAlert, Video } from 'lucide-react'
 import { fetchAlerts, subscribeSecurityDataChanged, updateAlertStatus } from '../services/api'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { getAlertSeverityBadgeClasses, getAlertStatusBadgeClasses } from '../utils/alertStyles'
+import { useSearchParams } from 'react-router-dom'
 
 const severityFilters = ['All', 'Critical', 'High', 'Medium', 'Low']
 const statusFilters = ['All', 'Open', 'Investigating', 'Resolved']
@@ -35,19 +37,6 @@ function getSourceIcon(type) {
   }
 }
 
-function getSeverityClasses(severity) {
-  if (severity === 'Critical') return 'border-rose-500/40 bg-rose-500/10 text-rose-200'
-  if (severity === 'High') return 'border-orange-500/40 bg-orange-500/10 text-orange-200'
-  if (severity === 'Medium') return 'border-amber-500/40 bg-amber-500/10 text-amber-200'
-  return 'border-violet-500/40 bg-violet-500/10 text-violet-200'
-}
-
-function getStatusClasses(status) {
-  if (status === 'Open') return 'border-rose-500/40 bg-rose-500/10 text-rose-200'
-  if (status === 'Investigating') return 'border-violet-500/40 bg-violet-500/10 text-violet-200'
-  return 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-}
-
 function OverviewCard({ label, value, accent }) {
   return (
     <article className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-[0_10px_30px_rgba(15,23,42,0.35)]">
@@ -58,6 +47,7 @@ function OverviewCard({ label, value, accent }) {
 }
 
 function AlertsPage() {
+  const [searchParams] = useSearchParams()
   const [alerts, setAlerts] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -70,6 +60,11 @@ function AlertsPage() {
   const [sourceTypeFilter, setSourceTypeFilter] = useState('All')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [lastRefresh, setLastRefresh] = useState(null)
+  const [highlightedAlertId, setHighlightedAlertId] = useState('')
+  const targetAlertAppliedRef = useRef(false)
+  const alertRowRefs = useRef({})
+
+  const targetAlertId = (searchParams.get('alert') || '').trim()
 
   const loadAlerts = async () => {
     setIsLoading(true)
@@ -78,6 +73,7 @@ function AlertsPage() {
     try {
       const response = await fetchAlerts()
       setAlerts(normalizeAlerts(response))
+      setLastRefresh(new Date())
     } catch (_err) {
       setError('Unable to load alerts data. Please try again.')
     } finally {
@@ -170,6 +166,44 @@ function AlertsPage() {
   ).length
   const criticalCount = filteredAlerts.filter((alert) => alert.severity === 'Critical').length
 
+  useEffect(() => {
+    if (!targetAlertId || targetAlertAppliedRef.current) {
+      return
+    }
+
+    setSearch(targetAlertId)
+    setSeverityFilter('All')
+    setStatusFilter('All')
+    setSourceTypeFilter('All')
+    setHighlightedAlertId(targetAlertId)
+    targetAlertAppliedRef.current = true
+  }, [targetAlertId])
+
+  useEffect(() => {
+    if (!targetAlertId) {
+      return
+    }
+
+    const match = filteredAlerts.find((item) => item.id === targetAlertId)
+    if (!match) {
+      return
+    }
+
+    const node = alertRowRefs.current[targetAlertId]
+    if (!node) {
+      return
+    }
+
+    node.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setHighlightedAlertId(targetAlertId)
+
+    const timeout = window.setTimeout(() => {
+      setHighlightedAlertId((current) => (current === targetAlertId ? '' : current))
+    }, 2500)
+
+    return () => window.clearTimeout(timeout)
+  }, [filteredAlerts, targetAlertId])
+
   if (isLoading) {
     return (
       <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-6 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)]">
@@ -217,7 +251,7 @@ function AlertsPage() {
           {lastRefresh ? (
             <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
               <Clock size={12} />
-              {lastRefresh.toLocaleTimeString()}
+              Last updated {lastRefresh.toLocaleTimeString()}
             </div>
           ) : null}
         </div>
@@ -324,7 +358,18 @@ function AlertsPage() {
                 const SourceIcon = getSourceIcon(alert.sourceType)
 
                 return (
-                  <tr key={alert.id} className="border-t border-slate-800/90 text-slate-200">
+                  <tr
+                    key={alert.id}
+                    ref={(node) => {
+                      if (node) {
+                        alertRowRefs.current[alert.id] = node
+                      }
+                    }}
+                    className={[
+                      'border-t border-slate-800/90 text-slate-200 transition-colors',
+                      highlightedAlertId === alert.id ? 'bg-violet-500/10' : '',
+                    ].join(' ')}
+                  >
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
                         <span className="rounded-lg border border-violet-500/30 bg-violet-500/10 p-2 text-violet-300">
@@ -341,7 +386,7 @@ function AlertsPage() {
                       <span
                         className={[
                           'rounded-full border px-2.5 py-1 text-xs',
-                          getSeverityClasses(alert.severity),
+                          getAlertSeverityBadgeClasses(alert.severity),
                         ].join(' ')}
                       >
                         {alert.severity}
@@ -360,7 +405,7 @@ function AlertsPage() {
                       <span
                         className={[
                           'rounded-full border px-2.5 py-1 text-xs',
-                          getStatusClasses(alert.status),
+                          getAlertStatusBadgeClasses(alert.status),
                         ].join(' ')}
                       >
                         {alert.status}

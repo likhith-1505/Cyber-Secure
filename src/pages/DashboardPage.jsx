@@ -25,8 +25,10 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { useNavigate } from 'react-router-dom'
 import { createEvent, fetchDashboard, notifySecurityDataChanged, subscribeSecurityDataChanged } from '../services/api'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { getAlertSeverityBadgeClasses, getAlertStatusBadgeClasses } from '../utils/alertStyles'
 
 const simulatedEventTemplates = {
   motion_detected: {
@@ -123,8 +125,23 @@ function buildDashboardViewModel(data) {
     ? data.deviceHealth
     : []
 
+  const deviceHealthSummary = data?.deviceHealthSummary ?? {
+    total_devices: totalDevices,
+    warning_definition: 'low battery / weak signal / unstable',
+    offline_definition: 'not reporting',
+    problematic_devices: [],
+  }
+
   const liveActivity = Array.isArray(data?.liveActivity)
-    ? data.liveActivity
+    ? data.liveActivity.map((item) => ({
+        entityType: item.entity_type || '',
+        alertId: item.alert_id || null,
+        eventId: item.event_id || null,
+        time: item.time,
+        action: item.action,
+        zone: item.zone,
+        level: item.level,
+      }))
     : []
 
   const recentAlerts = Array.isArray(data?.recentAlerts)
@@ -148,6 +165,7 @@ function buildDashboardViewModel(data) {
     eventsByZoneData,
     severityData,
     deviceHealth,
+    deviceHealthSummary,
     liveActivity,
     recentAlerts,
     elasticsearchPipeline,
@@ -156,11 +174,27 @@ function buildDashboardViewModel(data) {
   }
 }
 
-function SectionCard({ title, subtitle, action, children, className = '' }) {
+function SectionCard({ title, subtitle, action, children, className = '', onClick }) {
+  const isInteractive = typeof onClick === 'function'
+
   return (
     <section
+      role={isInteractive ? 'button' : undefined}
+      tabIndex={isInteractive ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={
+        isInteractive
+          ? (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                onClick(event)
+              }
+            }
+          : undefined
+      }
       className={[
         'rounded-2xl border border-slate-800 bg-slate-900/55 p-5 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)] md:p-6',
+        isInteractive ? 'cursor-pointer transition hover:border-violet-500/35' : '',
         className,
       ].join(' ')}
     >
@@ -177,6 +211,7 @@ function SectionCard({ title, subtitle, action, children, className = '' }) {
 }
 
 function DashboardPage() {
+  const navigate = useNavigate()
   const [dashboardData, setDashboardData] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -194,6 +229,7 @@ function DashboardPage() {
     try {
       const data = await fetchDashboard()
       setDashboardData(data)
+      setLastRefresh(new Date())
     } catch (err) {
       setError('Unable to load dashboard data. Please try again.')
     } finally {
@@ -205,6 +241,7 @@ function DashboardPage() {
     try {
       const data = await fetchDashboard()
       setDashboardData(data)
+      setLastRefresh(new Date())
     } catch (_err) {
       // Silent fail on background refresh, don't interrupt the view
     }
@@ -273,6 +310,42 @@ function DashboardPage() {
     [dashboardData],
   )
 
+  const handleLiveActivityClick = (item) => {
+    const kind = String(item.entityType || '').toLowerCase()
+
+    if (kind === 'alert') {
+      if (item.alertId) {
+        navigate(`/alerts?alert=${encodeURIComponent(item.alertId)}`)
+      } else {
+        navigate('/alerts')
+      }
+      return
+    }
+
+    if (item.eventId) {
+      navigate(`/event-logs?event=${encodeURIComponent(item.eventId)}`)
+      return
+    }
+
+    navigate('/event-logs')
+  }
+
+  const handleZoneWidgetClick = (event) => {
+    const roomFromClick = event?.target
+      ?.closest?.('[data-room]')
+      ?.getAttribute('data-room')
+
+    const fallbackRoom = viewModel.eventsByZoneData[0]?.zone || ''
+    const room = (roomFromClick || fallbackRoom || '').trim()
+
+    if (room) {
+      navigate(`/event-logs?room=${encodeURIComponent(room)}`)
+      return
+    }
+
+    navigate('/event-logs')
+  }
+
   if (isLoading) {
     return (
       <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-6 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)]">
@@ -320,7 +393,7 @@ function DashboardPage() {
           {lastRefresh ? (
             <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
               <Clock size={12} />
-              {lastRefresh.toLocaleTimeString()}
+              Last updated {lastRefresh.toLocaleTimeString()}
             </div>
           ) : null}
         </div>
@@ -474,39 +547,64 @@ function DashboardPage() {
           title="Events by Zone / Room"
           subtitle="Top affected areas today"
           className="xl:col-span-5"
+          onClick={handleZoneWidgetClick}
         >
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={viewModel.eventsByZoneData} layout="vertical" margin={{ left: 12 }}>
-                <XAxis
-                  type="number"
-                  tick={{ fill: '#94a3b8', fontSize: 12 }}
-                  axisLine={{ stroke: '#334155' }}
-                  tickLine={{ stroke: '#334155' }}
-                />
-                <YAxis
-                  dataKey="zone"
-                  type="category"
-                  tick={{ fill: '#cbd5e1', fontSize: 12 }}
-                  axisLine={{ stroke: '#334155' }}
-                  tickLine={{ stroke: '#334155' }}
-                  width={90}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#0f172a',
-                    border: '1px solid #334155',
-                    borderRadius: '10px',
-                    color: '#e2e8f0',
-                  }}
-                />
-                <Bar dataKey="events" radius={[0, 8, 8, 0]} fill="#8b5cf6" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          {viewModel.eventsByZoneData.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-400">No events recorded today.</p>
-          ) : null}
+          {viewModel.eventsByZoneData.length > 1 ? (
+            <div className="space-y-3">
+              {viewModel.eventsByZoneData.map((item, index) => {
+                const maxValue = Math.max(
+                  1,
+                  ...viewModel.eventsByZoneData.map((entry) => Number(entry.events || 0)),
+                )
+                const width = Math.max(8, (Number(item.events || 0) / maxValue) * 100)
+
+                return (
+                  <div
+                    key={item.zone}
+                    data-room={item.zone}
+                    className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3"
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <p className="text-sm font-medium text-slate-100">
+                        {index + 1}. {item.zone}
+                      </p>
+                      <span className="rounded-full border border-violet-500/35 bg-violet-500/10 px-2.5 py-1 text-xs text-violet-200">
+                        {item.events} event{item.events === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-slate-800">
+                      <div
+                        className="h-2 rounded-full bg-violet-500"
+                        style={{ width: `${width}%` }}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          ) : viewModel.eventsByZoneData.length === 1 ? (
+            <div
+              data-room={viewModel.eventsByZoneData[0].zone}
+              className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-4"
+            >
+              <p className="text-xs uppercase tracking-[0.15em] text-slate-400">Most active zone</p>
+              <div className="mt-2 flex items-end justify-between gap-3">
+                <p className="text-base font-semibold text-slate-100">{viewModel.eventsByZoneData[0].zone}</p>
+                <span className="rounded-full border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs text-violet-200">
+                  {viewModel.eventsByZoneData[0].events} event{viewModel.eventsByZoneData[0].events === 1 ? '' : 's'}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-slate-400">
+                {viewModel.eventsByZoneData[0].events <= 2 ? 'Insight: low activity detected.' : 'Insight: normal activity pattern.'}
+              </p>
+              <div className="mt-3 h-2 rounded-full bg-slate-800">
+                <div className="h-2 w-full rounded-full bg-violet-500" />
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-slate-400">No zone activity yet.</p>
+          )}
+          <p className="mt-3 text-xs text-slate-500">Click to open Event Logs for this zone.</p>
         </SectionCard>
 
         <SectionCard
@@ -514,6 +612,17 @@ function DashboardPage() {
           subtitle="Live status across registered endpoints"
           className="xl:col-span-3"
         >
+          <div className="mb-3 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3">
+            <p className="text-xs uppercase tracking-[0.15em] text-slate-400">Total devices</p>
+            <p className="mt-1 text-lg font-semibold text-slate-100">{viewModel.deviceHealthSummary.total_devices}</p>
+            <p className="mt-2 text-xs text-slate-400">
+              Warning = {viewModel.deviceHealthSummary.warning_definition}
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              Offline = {viewModel.deviceHealthSummary.offline_definition}
+            </p>
+          </div>
+
           <div className="space-y-3">
             {viewModel.deviceHealth.map((item) => (
               <div
@@ -538,6 +647,25 @@ function DashboardPage() {
               <p className="text-sm text-slate-400">No device records available.</p>
             ) : null}
           </div>
+
+          <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3">
+            <p className="text-xs uppercase tracking-[0.15em] text-slate-400">Top problematic devices</p>
+            {Array.isArray(viewModel.deviceHealthSummary.problematic_devices) &&
+            viewModel.deviceHealthSummary.problematic_devices.length > 0 ? (
+              <div className="mt-2 space-y-2">
+                {viewModel.deviceHealthSummary.problematic_devices.map((item) => (
+                  <div key={`${item.device}-${item.issue}`} className="flex items-start justify-between gap-3 text-sm">
+                    <p className="text-slate-200">{item.device}</p>
+                    <span className="rounded-full border border-slate-700 px-2 py-0.5 text-xs text-slate-300">
+                      {item.issue}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-slate-400">No problematic devices right now.</p>
+            )}
+          </div>
         </SectionCard>
 
         <SectionCard
@@ -547,9 +675,11 @@ function DashboardPage() {
         >
           <div className="space-y-3">
             {viewModel.liveActivity.map((item) => (
-              <div
+              <button
+                type="button"
                 key={`${item.time}-${item.action}`}
-                className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3"
+                onClick={() => handleLiveActivityClick(item)}
+                className="w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-left transition hover:border-violet-500/40"
               >
                 <div className="mb-2 flex items-center justify-between">
                   <p className="text-xs tracking-wide text-slate-400">{item.time}</p>
@@ -559,7 +689,7 @@ function DashboardPage() {
                 </div>
                 <p className="text-sm font-medium text-slate-100">{item.action}</p>
                 <p className="mt-1 text-xs text-slate-400">{item.zone}</p>
-              </div>
+              </button>
             ))}
             {viewModel.liveActivity.length === 0 ? (
               <p className="text-sm text-slate-400">No recent events or alerts.</p>
@@ -581,21 +711,36 @@ function DashboardPage() {
         >
           <div className="space-y-3">
             {viewModel.recentAlerts.map((alert) => (
-              <div
+              <button
+                type="button"
                 key={alert.id}
-                className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3"
+                onClick={() => navigate(`/alerts?alert=${encodeURIComponent(alert.id)}`)}
+                className="w-full rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-left transition hover:border-violet-500/40"
               >
                 <div className="mb-2 flex items-center justify-between">
                   <p className="text-sm font-semibold text-slate-100">{alert.id}</p>
-                  <span className="rounded-full border border-slate-700 px-2 py-0.5 text-xs text-slate-300">
+                  <span
+                    className={[
+                      'rounded-full border px-2 py-0.5 text-xs',
+                      getAlertStatusBadgeClasses(alert.status),
+                    ].join(' ')}
+                  >
                     {alert.status}
                   </span>
                 </div>
                 <p className="text-sm text-slate-200">{alert.type}</p>
-                <p className="mt-1 text-xs text-slate-400">
-                  {alert.zone} • {alert.severity}
-                </p>
-              </div>
+                <div className="mt-1 flex items-center gap-2 text-xs">
+                  <span className="text-slate-400">{alert.zone}</span>
+                  <span
+                    className={[
+                      'rounded-full border px-2 py-0.5 text-[11px]',
+                      getAlertSeverityBadgeClasses(alert.severity),
+                    ].join(' ')}
+                  >
+                    {alert.severity}
+                  </span>
+                </div>
+              </button>
             ))}
             {viewModel.recentAlerts.length === 0 ? (
               <p className="text-sm text-slate-400">No alerts have been generated yet.</p>

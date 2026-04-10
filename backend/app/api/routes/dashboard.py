@@ -33,6 +33,9 @@ FAILED_ACCESS_EVENT_HINTS = (
     "unknown_device_attempt",
 )
 
+LOW_BATTERY_THRESHOLD = 30
+WEAK_SIGNAL_THRESHOLD = 45
+
 
 def _to_utc(value: datetime | None) -> datetime | None:
     if value is None:
@@ -95,6 +98,24 @@ def _kibana_status_display(value: str) -> str:
     if normalized == "error":
         return "Error"
     return "Disconnected"
+
+
+def _device_issue_label(device: Device) -> str:
+    status = (device.status or "").strip().lower()
+    telemetry_state = (device.telemetry_state or "").strip().lower()
+    security_state = (device.security_state or "").strip().lower()
+
+    if status != "online":
+        return "offline"
+    if isinstance(device.battery, int) and device.battery <= LOW_BATTERY_THRESHOLD:
+        return "battery low"
+    if isinstance(device.signal, int) and device.signal <= WEAK_SIGNAL_THRESHOLD:
+        return "weak signal"
+    if telemetry_state in {"unstable", "degraded", "warning"}:
+        return "unstable telemetry"
+    if security_state == "warning":
+        return "security warning"
+    return "monitoring"
 
 
 @router.get("/dashboard")
@@ -183,50 +204,64 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
         for zone, count in sorted(zone_counts.items(), key=lambda item: item[1], reverse=True)[:5]
     ]
 
-    device_names = {device.name for device in devices if (device.name or "").strip()}
-    offline_devices = {
-        device.name
-        for device in devices
-        if (device.name or "").strip() and (device.status or "").strip().lower() != "online"
-    }
+    healthy_count = 0
+    warning_count = 0
+    offline_count = 0
+    problematic_devices: list[dict[str, str]] = []
 
-    devices_with_active_alerts = {
-        alert.source_device
-        for alert in alerts
-        if (alert.source_device or "").strip()
-        and (alert.status or "").strip().lower() in {"open", "investigating"}
-    }
+    for device in devices:
+        name = (device.name or "").strip()
+        if not name:
+            continue
 
-    devices_with_recent_activity = {
-        event.source
-        for event in events_last_24h
-        if (event.source or "").strip()
-    }
+        issue = _device_issue_label(device)
+        if issue == "offline":
+            offline_count += 1
+            problematic_devices.append({"device": name, "issue": "offline"})
+            continue
 
-    healthy_devices = {
-        name
-        for name in device_names
-        if name not in offline_devices
-        and name not in devices_with_active_alerts
-        and name in devices_with_recent_activity
-    }
-    warning_devices = {
-        name
-        for name in device_names
-        if name not in offline_devices and name not in healthy_devices
-    }
+        if issue in {"battery low", "weak signal", "unstable telemetry", "security warning"}:
+            warning_count += 1
+            problematic_devices.append({"device": name, "issue": issue})
+            continue
+
+        healthy_count += 1
+
+    def _problem_sort_key(item: dict[str, str]) -> tuple[int, str]:
+        issue = item.get("issue", "")
+        if issue == "offline":
+            rank = 0
+        elif issue == "battery low":
+            rank = 1
+        elif issue == "weak signal":
+            rank = 2
+        else:
+            rank = 3
+        return (rank, item.get("device", ""))
+
+    problematic_devices.sort(key=_problem_sort_key)
 
     device_health = [
-        {"label": "Healthy", "value": len(healthy_devices), "color": "text-emerald-300"},
-        {"label": "Warning", "value": len(warning_devices), "color": "text-amber-300"},
-        {"label": "Offline", "value": len(offline_devices), "color": "text-rose-300"},
+        {"label": "Healthy", "value": healthy_count, "color": "text-emerald-300"},
+        {"label": "Warning", "value": warning_count, "color": "text-amber-300"},
+        {"label": "Offline", "value": offline_count, "color": "text-rose-300"},
     ]
+
+    device_health_summary = {
+        "total_devices": total_devices,
+        "warning_definition": "low battery / weak signal / unstable",
+        "offline_definition": "not reporting",
+        "problematic_devices": problematic_devices[:3],
+    }
 
     combined_activity: list[dict[str, object]] = []
     for event in events[:12]:
         event_time = _to_utc(event.timestamp)
         combined_activity.append(
             {
+                "entity_type": "event",
+                "event_id": event.event_id,
+                "alert_id": None,
                 "timestamp": event_time,
                 "time": _relative_time_text(event_time, now),
                 "action": f"Event: {(event.event_type or 'unknown_event').replace('_', ' ').title()}",
@@ -240,6 +275,9 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
         alert_time = _to_utc(alert.timestamp)
         combined_activity.append(
             {
+                "entity_type": "alert",
+                "event_id": None,
+                "alert_id": alert.alert_id,
                 "timestamp": alert_time,
                 "time": _relative_time_text(alert_time, now),
                 "action": f"Alert: {alert.title or 'Security alert'}",
@@ -252,6 +290,9 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
     combined_activity.sort(key=lambda item: item["_sort"], reverse=True)
     live_activity = [
         {
+            "entity_type": item["entity_type"],
+            "event_id": item["event_id"],
+            "alert_id": item["alert_id"],
             "time": item["time"],
             "action": item["action"],
             "zone": item["zone"],
@@ -383,6 +424,7 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
             "alerts_over_time": alerts_over_time,
             "eventsByZoneData": events_by_zone,
             "deviceHealth": device_health,
+            "deviceHealthSummary": device_health_summary,
             "recentAlerts": recent_alerts,
             "liveActivity": live_activity,
             "severityData": severity_data,

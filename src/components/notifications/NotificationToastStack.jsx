@@ -1,7 +1,10 @@
 import { AlertTriangle, BellRing, Info, ShieldAlert, X } from 'lucide-react'
+import { toSeverityBand } from '../../utils/alertStyles'
 
 function getSeverityTheme(severity) {
-  if (severity === 'Critical') {
+  const band = toSeverityBand(severity)
+
+  if (band === 'Critical') {
     return {
       frame: 'border-rose-500/45 bg-slate-950/95 shadow-[0_12px_38px_rgba(244,63,94,0.18)]',
       badge: 'border-rose-500/35 bg-rose-500/15 text-rose-200',
@@ -10,7 +13,7 @@ function getSeverityTheme(severity) {
     }
   }
 
-  if (severity === 'High') {
+  if (band === 'High') {
     return {
       frame: 'border-amber-500/45 bg-slate-950/95 shadow-[0_12px_38px_rgba(245,158,11,0.16)]',
       badge: 'border-amber-500/35 bg-amber-500/12 text-amber-200',
@@ -19,12 +22,30 @@ function getSeverityTheme(severity) {
     }
   }
 
-  if (severity === 'Medium') {
+  if (band === 'Warning') {
+    return {
+      frame: 'border-amber-500/45 bg-slate-950/95 shadow-[0_12px_38px_rgba(245,158,11,0.16)]',
+      badge: 'border-amber-500/35 bg-amber-500/12 text-amber-200',
+      Icon: ShieldAlert,
+      iconClass: 'text-amber-300',
+    }
+  }
+
+  if (band === 'Medium') {
     return {
       frame: 'border-violet-500/45 bg-slate-950/95 shadow-[0_12px_38px_rgba(139,92,246,0.18)]',
       badge: 'border-violet-500/35 bg-violet-500/12 text-violet-200',
       Icon: BellRing,
       iconClass: 'text-violet-300',
+    }
+  }
+
+  if (band === 'Low') {
+    return {
+      frame: 'border-emerald-500/35 bg-slate-950/95 shadow-[0_12px_38px_rgba(16,185,129,0.12)]',
+      badge: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200',
+      Icon: BellRing,
+      iconClass: 'text-emerald-300',
     }
   }
 

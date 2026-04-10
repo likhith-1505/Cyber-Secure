@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownAZ, ArrowUpAZ, Clock, Database, Filter, RefreshCw, Search } from 'lucide-react'
 import { fetchLogs, subscribeSecurityDataChanged } from '../services/api'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { getAlertSeverityBadgeClasses } from '../utils/alertStyles'
+import { useSearchParams } from 'react-router-dom'
 
 const severityFilters = ['All', 'Critical', 'High', 'Medium', 'Low', 'Info']
 const sourceTypeFilters = ['All', 'Camera', 'Sensor', 'Lock', 'Gateway', 'Elasticsearch', 'Kibana']
@@ -20,14 +22,6 @@ function normalizeLogs(data) {
     location: log.location,
     pipelineStatus: log.pipeline_status,
   }))
-}
-
-function getSeverityClasses(severity) {
-  if (severity === 'Critical') return 'border-rose-500/40 bg-rose-500/10 text-rose-200'
-  if (severity === 'High') return 'border-orange-500/40 bg-orange-500/10 text-orange-200'
-  if (severity === 'Medium') return 'border-amber-500/40 bg-amber-500/10 text-amber-200'
-  if (severity === 'Low') return 'border-violet-500/40 bg-violet-500/10 text-violet-200'
-  return 'border-slate-500/40 bg-slate-500/10 text-slate-200'
 }
 
 function getPipelineClasses(status) {
@@ -51,6 +45,7 @@ function formatTimestamp(value) {
 }
 
 function EventLogsPage() {
+  const [searchParams] = useSearchParams()
   const [eventLogs, setEventLogs] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -61,6 +56,12 @@ function EventLogsPage() {
   const [sortDirection, setSortDirection] = useState('desc')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [lastRefresh, setLastRefresh] = useState(null)
+  const [highlightedEventId, setHighlightedEventId] = useState('')
+  const targetEventAppliedRef = useRef(false)
+  const eventRowRefs = useRef({})
+
+  const targetEventId = (searchParams.get('event') || '').trim()
+  const targetRoom = (searchParams.get('room') || '').trim()
 
   const loadLogs = async () => {
     setIsLoading(true)
@@ -69,6 +70,7 @@ function EventLogsPage() {
     try {
       const response = await fetchLogs()
       setEventLogs(normalizeLogs(response))
+      setLastRefresh(new Date())
     } catch (_err) {
       setError('Unable to load event logs. Please try again.')
     } finally {
@@ -134,6 +136,56 @@ function EventLogsPage() {
     })
   }, [eventLogs, search, severityFilter, sourceTypeFilter, pipelineFilter, sortDirection])
 
+  useEffect(() => {
+    if (!targetEventId || targetEventAppliedRef.current) {
+      return
+    }
+
+    setSearch(targetEventId)
+    setSeverityFilter('All')
+    setSourceTypeFilter('All')
+    setPipelineFilter('All')
+    setHighlightedEventId(targetEventId)
+    targetEventAppliedRef.current = true
+  }, [targetEventId])
+
+  useEffect(() => {
+    if (!targetRoom || targetEventId || targetEventAppliedRef.current) {
+      return
+    }
+
+    setSearch(targetRoom)
+    setSeverityFilter('All')
+    setSourceTypeFilter('All')
+    setPipelineFilter('All')
+    targetEventAppliedRef.current = true
+  }, [targetRoom, targetEventId])
+
+  useEffect(() => {
+    if (!targetEventId) {
+      return
+    }
+
+    const match = filteredLogs.find((item) => item.id === targetEventId)
+    if (!match) {
+      return
+    }
+
+    const node = eventRowRefs.current[targetEventId]
+    if (!node) {
+      return
+    }
+
+    node.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setHighlightedEventId(targetEventId)
+
+    const timeout = window.setTimeout(() => {
+      setHighlightedEventId((current) => (current === targetEventId ? '' : current))
+    }, 2500)
+
+    return () => window.clearTimeout(timeout)
+  }, [filteredLogs, targetEventId])
+
   if (isLoading) {
     return (
       <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-6 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)]">
@@ -181,7 +233,7 @@ function EventLogsPage() {
           {lastRefresh ? (
             <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
               <Clock size={12} />
-              {lastRefresh.toLocaleTimeString()}
+              Last updated {lastRefresh.toLocaleTimeString()}
             </div>
           ) : null}
         </div>
@@ -288,7 +340,18 @@ function EventLogsPage() {
 
             <tbody>
               {filteredLogs.map((log) => (
-                <tr key={log.id} className="border-t border-slate-800/90 text-slate-200">
+                <tr
+                  key={log.id}
+                  ref={(node) => {
+                    if (node) {
+                      eventRowRefs.current[log.id] = node
+                    }
+                  }}
+                  className={[
+                    'border-t border-slate-800/90 text-slate-200 transition-colors',
+                    highlightedEventId === log.id ? 'bg-violet-500/10' : '',
+                  ].join(' ')}
+                >
                   <td className="px-4 py-3.5">
                     <p className="font-medium text-slate-100">{log.eventType}</p>
                     <p className="text-xs text-slate-400">{log.id}</p>
@@ -305,7 +368,7 @@ function EventLogsPage() {
                     <span
                       className={[
                         'rounded-full border px-2.5 py-1 text-xs',
-                        getSeverityClasses(log.severity),
+                        getAlertSeverityBadgeClasses(log.severity),
                       ].join(' ')}
                     >
                       {log.severity}

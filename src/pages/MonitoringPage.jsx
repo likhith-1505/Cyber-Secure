@@ -1,6 +1,7 @@
 import {
   BellRing,
   Camera,
+  Clock,
   Database,
   Gauge,
   HeartPulse,
@@ -184,6 +185,7 @@ function MonitoringPage() {
   })
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+  const [lastUpdated, setLastUpdated] = useState(null)
 
   function normalizeMonitoring(data) {
     const iconMap = {
@@ -220,6 +222,7 @@ function MonitoringPage() {
     try {
       const payload = await fetchMonitoring()
       setMonitoring(normalizeMonitoring(payload))
+      setLastUpdated(new Date())
     } catch (_err) {
       setError('Unable to load monitoring data. Please try again.')
     } finally {
@@ -268,6 +271,15 @@ function MonitoringPage() {
 
   return (
     <div className="space-y-6">
+      {lastUpdated ? (
+        <div className="flex justify-end">
+          <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
+            <Clock size={12} />
+            Last updated {lastUpdated.toLocaleTimeString()}
+          </div>
+        </div>
+      ) : null}
+
       <ElasticPipelineStatus pipeline={elasticPipeline} />
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
