@@ -117,6 +117,16 @@ The Settings page now persists real controls:
 
 Theme is applied immediately and survives refresh.
 
+## Live Data & Auto-Refresh
+
+All main pages (Devices, Monitoring, Analytics, Integrations) now feature:
+- **Auto-refresh every 12 seconds** when the browser tab is active (pauses when minimized)
+- **Event-sync refresh** that triggers immediately when new security data arrives
+- **Manual refresh button** with animated spinner for on-demand data updates
+- **Notification panel** with scroll position reset on open, ensuring header actions (Mark all as read, Clear all, Close) are always visible
+
+Real-time data flows without requiring hard page refreshes.
+
 ## Danger Zone Actions
 
 Settings includes protected destructive actions with confirmation:
@@ -128,6 +138,16 @@ Settings includes protected destructive actions with confirmation:
 For safety, each action requires typing `DELETE`.
 
 Full reset clears security runtime data and settings, and attempts to clear indexed Elasticsearch docs. Trusted devices remain preserved so auth setup is not lost.
+
+## Stability & Reliability
+
+Recent improvements:
+- **Notification polling** no longer has race conditions; overlapping requests are prevented
+- **Event Logs sorting** is safe against missing/malformed timestamps
+- **Settings validation** safely handles malformed numeric payloads
+- **Auto-refresh** avoids interval churn via callback stabilization
+- **Demo full-reset** clears both persistent (SQLite) and ephemeral (in-memory security state) data
+- **Configure button** on Integrations page is explicitly marked read-only (demo mode)
 
 ## Useful Endpoints
 
