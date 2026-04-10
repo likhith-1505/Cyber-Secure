@@ -1,4 +1,4 @@
-import { Bell, Menu } from 'lucide-react'
+import { Bell, LogOut, Menu } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { pageTitles } from '../../config/navigation'
@@ -12,6 +12,7 @@ import {
   markNotificationRead,
   subscribeSecurityDataChanged,
 } from '../../services/api'
+import { logout } from '../../services/auth'
 
 function TopHeader({ onOpenMenu }) {
   const location = useLocation()
@@ -27,6 +28,8 @@ function TopHeader({ onOpenMenu }) {
   const hasLoadedRef = useRef(false)
   const knownNotificationIdsRef = useRef(new Set())
   const toastTimersRef = useRef(new Map())
+  const isFetchingRef = useRef(false)
+  const notificationListRef = useRef(null)
 
   const dismissToast = (toastId) => {
     const activeTimer = toastTimersRef.current.get(toastId)
@@ -76,9 +79,18 @@ function TopHeader({ onOpenMenu }) {
     return ''
   }
 
-  const loadNotifications = async () => {
-    setIsLoading(true)
+  const loadNotifications = async (options = {}) => {
+    const { showLoading = false } = options
+    if (isFetchingRef.current) {
+      return
+    }
+
+    isFetchingRef.current = true
+    if (showLoading) {
+      setIsLoading(true)
+    }
     setError('')
+
     try {
       const payload = await fetchNotifications(30)
 
@@ -98,15 +110,22 @@ function TopHeader({ onOpenMenu }) {
     } catch {
       setError('Unable to load notifications')
     } finally {
-      setIsLoading(false)
+      if (showLoading) {
+        setIsLoading(false)
+      }
+      isFetchingRef.current = false
     }
   }
 
   const handleOpenNotifications = async () => {
-    setIsOpen((prev) => !prev)
     if (!isOpen) {
-      await loadNotifications()
+      // Reset scroll position to top when opening panel
+      if (notificationListRef.current) {
+        notificationListRef.current.scrollTop = 0
+      }
+      await loadNotifications({ showLoading: true })
     }
+    setIsOpen((prev) => !prev)
   }
 
   const handleMarkRead = async (notificationId) => {
@@ -164,6 +183,11 @@ function TopHeader({ onOpenMenu }) {
     }
   }
 
+  const handleLogout = () => {
+    logout()
+    navigate('/login', { replace: true })
+  }
+
   useEffect(() => {
     loadNotifications()
   }, [])
@@ -213,7 +237,17 @@ function TopHeader({ onOpenMenu }) {
             </div>
           </div>
 
-          <div className="relative">
+          <div className="relative flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-300 transition hover:border-rose-400/50 hover:text-rose-200"
+              title="Logout"
+            >
+              <LogOut size={15} />
+              Logout
+            </button>
+
             <button
               type="button"
               onClick={handleOpenNotifications}
@@ -231,15 +265,15 @@ function TopHeader({ onOpenMenu }) {
             </button>
 
             {isOpen ? (
-              <div className="absolute right-0 z-30 mt-2 w-[360px] rounded-2xl border border-slate-800 bg-slate-950/95 p-3 shadow-[0_20px_45px_rgba(2,6,23,0.65)]">
-                <div className="mb-3 flex items-center justify-between">
+              <div className="absolute right-0 top-full z-30 mt-2 w-[min(92vw,360px)] rounded-2xl border border-slate-800 bg-slate-950/95 p-3 shadow-[0_20px_45px_rgba(2,6,23,0.65)]">
+                <div className="mb-3">
                   <p className="text-sm font-semibold text-slate-100">Security Notifications</p>
-                  <div className="flex items-center gap-2">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <button
                       type="button"
                       onClick={handleMarkAllRead}
                       disabled={isActionLoading || notifications.length === 0 || unread === 0}
-                      className="text-xs text-violet-200 hover:text-violet-100 disabled:cursor-not-allowed disabled:text-slate-600"
+                      className="whitespace-nowrap text-[11px] text-violet-200 hover:text-violet-100 disabled:cursor-not-allowed disabled:text-slate-600"
                     >
                       Mark all as read
                     </button>
@@ -247,14 +281,14 @@ function TopHeader({ onOpenMenu }) {
                       type="button"
                       onClick={handleClearAll}
                       disabled={isActionLoading || notifications.length === 0}
-                      className="text-xs text-rose-300 hover:text-rose-200 disabled:cursor-not-allowed disabled:text-slate-600"
+                      className="whitespace-nowrap text-[11px] text-rose-300 hover:text-rose-200 disabled:cursor-not-allowed disabled:text-slate-600"
                     >
                       Clear all
                     </button>
                     <button
                       type="button"
                       onClick={() => setIsOpen(false)}
-                      className="text-xs text-slate-400 hover:text-slate-200"
+                      className="whitespace-nowrap text-[11px] text-slate-400 hover:text-slate-200"
                     >
                       Close
                     </button>
@@ -268,7 +302,10 @@ function TopHeader({ onOpenMenu }) {
                 ) : notifications.length === 0 ? (
                   <p className="py-5 text-center text-xs text-slate-400">No notifications yet.</p>
                 ) : (
-                  <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+                  <div
+                    ref={notificationListRef}
+                    className="max-h-96 space-y-2 overflow-y-auto pr-1"
+                  >
                     {notifications.map((item) => (
                       <article
                         key={item.id}

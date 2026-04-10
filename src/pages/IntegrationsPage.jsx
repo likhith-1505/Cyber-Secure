@@ -2,14 +2,22 @@ import {
   BellRing,
   Cable,
   Camera,
+  Clock,
   Database,
   Mail,
   PlugZap,
   Radar,
+  RefreshCw,
   Settings,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { fetchElasticIntegrationInfo, fetchIntegrations } from '../services/api'
+import {
+  fetchElasticIntegrationInfo,
+  fetchIntegrations,
+  subscribeSecurityDataChanged,
+} from '../services/api'
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { formatToIST } from '../utils/timeFormat'
 
 function getStatusChipClasses(status) {
   if (status === 'Connected' || status === 'Operational') {
@@ -60,6 +68,8 @@ function IntegrationsPage() {
   const [elasticInfo, setElasticInfo] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [lastRefresh, setLastRefresh] = useState(null)
 
   function normalizeIntegrations(data) {
     const iconMap = {
@@ -94,6 +104,7 @@ function IntegrationsPage() {
       ])
       setIntegrations(normalizeIntegrations(payload))
       setElasticInfo(elasticPayload)
+      setLastRefresh(new Date())
     } catch (_err) {
       setError('Unable to load integrations. Please try again.')
     } finally {
@@ -104,6 +115,41 @@ function IntegrationsPage() {
   useEffect(() => {
     loadIntegrations()
   }, [])
+
+  useEffect(() => {
+    return subscribeSecurityDataChanged(loadIntegrations)
+  }, [])
+
+  const handleManualRefresh = async () => {
+    setIsRefreshing(true)
+    try {
+      const [payload, elasticPayload] = await Promise.all([
+        fetchIntegrations(),
+        fetchElasticIntegrationInfo(),
+      ])
+      setIntegrations(normalizeIntegrations(payload))
+      setElasticInfo(elasticPayload)
+      setLastRefresh(new Date())
+    } catch {
+      // Silent fail on manual refresh
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
+
+  useAutoRefresh(async () => {
+    try {
+      const [payload, elasticPayload] = await Promise.all([
+        fetchIntegrations(),
+        fetchElasticIntegrationInfo(),
+      ])
+      setIntegrations(normalizeIntegrations(payload))
+      setElasticInfo(elasticPayload)
+      setLastRefresh(new Date())
+    } catch {
+      // Silent fail on auto-refresh
+    }
+  }, 12000)
 
   if (isLoading) {
     return (
@@ -144,6 +190,24 @@ function IntegrationsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              disabled={isRefreshing}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/50 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+              title="Refresh integrations"
+            >
+              <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
+              {isRefreshing ? 'Refreshing' : 'Refresh'}
+            </button>
+
+            {lastRefresh ? (
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
+                <Clock size={12} />
+                Last updated {formatToIST(lastRefresh)}
+              </div>
+            ) : null}
+
             <span
               className={[
                 'inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs',
@@ -220,10 +284,12 @@ function IntegrationsPage() {
 
                 <button
                   type="button"
+                  disabled
+                  title="Read-only in this demo build"
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:border-violet-500/40 hover:text-violet-200"
                 >
                   <Settings size={13} />
-                  Configure
+                  Configure (Read-only)
                 </button>
               </div>
 

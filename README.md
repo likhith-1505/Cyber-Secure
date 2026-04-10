@@ -51,6 +51,17 @@ npm run dev
 - Frontend: http://127.0.0.1:5173
 - Backend health: http://127.0.0.1:8000/health
 
+## Login
+
+The UI is protected by a **frontend-only login layer**. Use the demo credentials:
+
+- **Username:** `Asta`
+- **Password:** `asta15`
+
+Session persists in browser localStorage. Click **Logout** in the header to clear the session and return to login.
+
+No backend API changes; credentials are hardcoded in [src/services/auth.js](src/services/auth.js) for demo purposes.
+
 ## Device Auth Setup (One-Time)
 
 Run this once to seed trusted devices (or after DB reset):

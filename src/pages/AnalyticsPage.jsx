@@ -4,11 +4,13 @@ import {
   Clock,
   CircleGauge,
   Database,
+  RefreshCw,
   ShieldAlert,
   Target,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { fetchAnalytics } from '../services/api'
+import { fetchAnalytics, subscribeSecurityDataChanged } from '../services/api'
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import {
   Area,
   AreaChart,
@@ -59,6 +61,7 @@ function AnalyticsPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [lastUpdated, setLastUpdated] = useState(null)
+  const [isRefreshing, setIsRefreshing] = useState(false)
 
   function normalizeAnalytics(data) {
     return {
@@ -91,6 +94,35 @@ function AnalyticsPage() {
   useEffect(() => {
     loadAnalytics()
   }, [])
+
+  useEffect(() => {
+    return subscribeSecurityDataChanged(loadAnalytics)
+  }, [])
+
+  const handleManualRefresh = async () => {
+    setIsRefreshing(true)
+    try {
+      const response = await fetchAnalytics()
+      const normalized = normalizeAnalytics(response)
+      setAnalytics(normalized)
+      setLastUpdated(new Date())
+    } catch {
+      // Silent fail on manual refresh
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
+
+  useAutoRefresh(async () => {
+    try {
+      const response = await fetchAnalytics()
+      const normalized = normalizeAnalytics(response)
+      setAnalytics(normalized)
+      setLastUpdated(new Date())
+    } catch {
+      // Silent fail on auto-refresh
+    }
+  }, 12000)
 
   if (isLoading) {
     return (
@@ -130,13 +162,36 @@ function AnalyticsPage() {
   return (
     <div className="space-y-6">
       {lastUpdated ? (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            disabled={isRefreshing}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/50 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+            title="Refresh analytics"
+          >
+            <RefreshCw size={13} className={isRefreshing ? 'animate-spin' : ''} />
+            {isRefreshing ? 'Refreshing' : 'Refresh'}
+          </button>
           <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
             <Clock size={12} />
             Last updated {formatToIST(lastUpdated)}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            disabled={isRefreshing}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/50 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+            title="Refresh analytics"
+          >
+            <RefreshCw size={13} className={isRefreshing ? 'animate-spin' : ''} />
+            {isRefreshing ? 'Refreshing' : 'Refresh'}
+          </button>
+        </div>
+      )}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {summaryCards.map((card) => {

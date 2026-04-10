@@ -118,8 +118,10 @@ function EventLogsPage() {
     })
 
     return filtered.sort((a, b) => {
-      const aTime = new Date(a.createdAt).getTime()
-      const bTime = new Date(b.createdAt).getTime()
+      const aTimeRaw = new Date(a.createdAt || a.timestamp).getTime()
+      const bTimeRaw = new Date(b.createdAt || b.timestamp).getTime()
+      const aTime = Number.isFinite(aTimeRaw) ? aTimeRaw : 0
+      const bTime = Number.isFinite(bTimeRaw) ? bTimeRaw : 0
       return sortDirection === 'desc' ? bTime - aTime : aTime - bTime
     })
   }, [eventLogs, search, severityFilter, sourceTypeFilter, pipelineFilter, sortDirection])

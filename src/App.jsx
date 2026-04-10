@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
 import AnalyticsPage from './pages/AnalyticsPage'
 import AlertsPage from './pages/AlertsPage'
@@ -9,11 +9,31 @@ import IntegrationsPage from './pages/IntegrationsPage'
 import MonitoringPage from './pages/MonitoringPage'
 import SettingsPage from './pages/SettingsPage'
 import AboutPage from './pages/AboutPage'
+import LoginPage from './pages/LoginPage'
+import { isAuthenticated } from './services/auth'
+
+function RequireAuth() {
+  const location = useLocation()
+  if (!isAuthenticated()) {
+    return <Navigate to="/login" replace state={{ from: location }} />
+  }
+  return <Outlet />
+}
+
+function PublicOnlyRoute() {
+  if (isAuthenticated()) {
+    return <Navigate to="/dashboard" replace />
+  }
+  return <LoginPage />
+}
 
 function App() {
   return (
     <Routes>
-      <Route element={<AppLayout />}>
+      <Route path="/login" element={<PublicOnlyRoute />} />
+
+      <Route element={<RequireAuth />}>
+        <Route element={<AppLayout />}>
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/devices" element={<DevicesPage />} />
         <Route path="/alerts" element={<AlertsPage />} />
@@ -23,8 +43,13 @@ function App() {
         <Route path="/integrations" element={<IntegrationsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/about" element={<AboutPage />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Route>
       </Route>
+
+      <Route
+        path="*"
+        element={<Navigate to={isAuthenticated() ? '/dashboard' : '/login'} replace />}
+      />
     </Routes>
   )
 }

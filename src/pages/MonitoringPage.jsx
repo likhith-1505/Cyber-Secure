@@ -6,11 +6,13 @@ import {
   Gauge,
   HeartPulse,
   Link2,
+  RefreshCw,
   Router,
   Server,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { fetchMonitoring } from '../services/api'
+import { fetchMonitoring, subscribeSecurityDataChanged } from '../services/api'
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import {
   Area,
   AreaChart,
@@ -187,6 +189,7 @@ function MonitoringPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [lastUpdated, setLastUpdated] = useState(null)
+  const [isRefreshing, setIsRefreshing] = useState(false)
 
   function normalizeMonitoring(data) {
     const iconMap = {
@@ -235,6 +238,33 @@ function MonitoringPage() {
     loadMonitoring()
   }, [])
 
+  useEffect(() => {
+    return subscribeSecurityDataChanged(loadMonitoring)
+  }, [])
+
+  const handleManualRefresh = async () => {
+    setIsRefreshing(true)
+    try {
+      const payload = await fetchMonitoring()
+      setMonitoring(normalizeMonitoring(payload))
+      setLastUpdated(new Date())
+    } catch {
+      // Silent fail on manual refresh
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
+
+  useAutoRefresh(async () => {
+    try {
+      const payload = await fetchMonitoring()
+      setMonitoring(normalizeMonitoring(payload))
+      setLastUpdated(new Date())
+    } catch {
+      // Silent fail on auto-refresh
+    }
+  }, 12000)
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-16">
@@ -273,13 +303,36 @@ function MonitoringPage() {
   return (
     <div className="space-y-6">
       {lastUpdated ? (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            disabled={isRefreshing}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/50 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+            title="Refresh monitoring"
+          >
+            <RefreshCw size={13} className={isRefreshing ? 'animate-spin' : ''} />
+            {isRefreshing ? 'Refreshing' : 'Refresh'}
+          </button>
           <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
             <Clock size={12} />
             Last updated {formatToIST(lastUpdated)}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            disabled={isRefreshing}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/50 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+            title="Refresh monitoring"
+          >
+            <RefreshCw size={13} className={isRefreshing ? 'animate-spin' : ''} />
+            {isRefreshing ? 'Refreshing' : 'Refresh'}
+          </button>
+        </div>
+      )}
 
       <ElasticPipelineStatus pipeline={elasticPipeline} />
 

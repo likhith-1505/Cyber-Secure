@@ -11,6 +11,11 @@ import { useEffect, useRef } from 'react'
 export function useAutoRefresh(callback, intervalMs = 12000, enabled = true) {
   const intervalId = useRef(null)
   const isRequestInFlight = useRef(false)
+  const callbackRef = useRef(callback)
+
+  useEffect(() => {
+    callbackRef.current = callback
+  }, [callback])
 
   useEffect(() => {
     if (!enabled) {
@@ -19,6 +24,10 @@ export function useAutoRefresh(callback, intervalMs = 12000, enabled = true) {
 
     // Start interval immediately after mount
     intervalId.current = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        return
+      }
+
       // Prevent overlapping requests
       if (isRequestInFlight.current) {
         return
@@ -27,7 +36,7 @@ export function useAutoRefresh(callback, intervalMs = 12000, enabled = true) {
       isRequestInFlight.current = true
 
       try {
-        await callback()
+        await callbackRef.current()
       } catch (_err) {
         // Silent fail on auto-refresh to avoid disrupting user experience
       } finally {
@@ -41,5 +50,5 @@ export function useAutoRefresh(callback, intervalMs = 12000, enabled = true) {
         clearInterval(intervalId.current)
       }
     }
-  }, [callback, intervalMs, enabled])
+  }, [intervalMs, enabled])
 }

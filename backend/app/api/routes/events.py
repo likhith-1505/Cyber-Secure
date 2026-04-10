@@ -2,17 +2,22 @@ import logging
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.models import Device, Event, EventTelemetry
+from app.models import Device, Event, EventTelemetry, SystemSetting
 from app.schemas import EventCreate
 from app.services.device_health import update_device_heartbeat
 from app.services import (
+    EVENTS_LIMIT,
+    enforce_rate_limit,
     generate_alerts_for_event,
     index_event_to_elasticsearch,
+    is_quarantined,
     normalize_event_type,
+    record_auth_failure,
+    record_auth_success,
 )
 
 router = APIRouter()
@@ -81,6 +86,26 @@ def _authenticate_device(payload: EventCreate, db: Session) -> Device | None:
     device_name = payload.device_name
     source_device = payload.source_device
     api_key = payload.api_key
+    source_identifier = (source_device or device_id or device_name or "unknown").strip()
+
+    auto_block_setting = db.query(SystemSetting).filter(SystemSetting.key == "device_auto_block").first()
+    auto_block_enabled = True
+    if auto_block_setting is not None:
+        auto_block_enabled = str(auto_block_setting.value).strip().lower() in {"1", "true", "yes", "on"}
+
+    quarantined, retry_after = is_quarantined(source_identifier)
+    if not quarantined and device_id:
+        quarantined, retry_after = is_quarantined(device_id.strip())
+    if quarantined and auto_block_enabled:
+        logger.warning(
+            "Authentication blocked: source '%s' is temporarily quarantined (%ss remaining)",
+            source_identifier,
+            retry_after,
+        )
+        raise HTTPException(
+            status_code=403,
+            detail=f"Source temporarily quarantined due to repeated authentication failures. Retry in {retry_after}s",
+        )
 
     # Resolve which device identifier to use
     lookup_device = None
@@ -93,15 +118,39 @@ def _authenticate_device(payload: EventCreate, db: Session) -> Device | None:
 
     # Device not found in registry
     if lookup_device is None:
-        identifier = source_device or device_id or device_name or "unknown"
+        identifier = source_identifier
+        record_auth_failure(identifier, reason="unknown_device", auto_block_enabled=auto_block_enabled)
+        if device_id:
+            record_auth_failure(
+                device_id.strip(),
+                reason="unknown_device",
+                auto_block_enabled=auto_block_enabled,
+            )
         logger.warning(f"Authentication failed: Unknown device '{identifier}'")
         raise HTTPException(
             status_code=401,
             detail=f"Device not registered: {identifier}",
         )
 
+    quarantined, retry_after = is_quarantined(lookup_device.device_id)
+    if quarantined and auto_block_enabled:
+        logger.warning(
+            "Authentication blocked: device '%s' is temporarily quarantined (%ss remaining)",
+            lookup_device.device_id,
+            retry_after,
+        )
+        raise HTTPException(
+            status_code=403,
+            detail=f"Source temporarily quarantined due to repeated authentication failures. Retry in {retry_after}s",
+        )
+
     # Device not active
     if not lookup_device.is_active:
+        record_auth_failure(
+            lookup_device.device_id,
+            reason="inactive_device",
+            auto_block_enabled=auto_block_enabled,
+        )
         logger.warning(f"Authentication failed: Device '{lookup_device.device_id}' not active")
         raise HTTPException(
             status_code=403,
@@ -111,6 +160,11 @@ def _authenticate_device(payload: EventCreate, db: Session) -> Device | None:
     # Check if device is trusted (requires API key validation)
     if lookup_device.is_trusted and lookup_device.api_key:
         if not api_key or api_key != lookup_device.api_key:
+            record_auth_failure(
+                lookup_device.device_id,
+                reason="invalid_api_key",
+                auto_block_enabled=auto_block_enabled,
+            )
             logger.warning(f"Authentication failed: Invalid API key for device '{lookup_device.device_id}'")
             raise HTTPException(
                 status_code=401,
@@ -120,11 +174,23 @@ def _authenticate_device(payload: EventCreate, db: Session) -> Device | None:
         # Device is marked trusted but has no key set yet - allow for now
         logger.warning(f"Warning: Device '{lookup_device.device_id}' is trusted but has no API key")
 
+    record_auth_success(lookup_device.device_id)
     return lookup_device
 
 
 @router.post("/events")
-def create_event(payload: EventCreate, db: Session = Depends(get_db)) -> dict[str, object]:
+def create_event(
+    payload: EventCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    enforce_rate_limit(
+        request=request,
+        endpoint_name="events",
+        limit=EVENTS_LIMIT[0],
+        window_seconds=EVENTS_LIMIT[1],
+    )
+
     # Authenticate device before processing event
     authenticated_device = _authenticate_device(payload, db)
 

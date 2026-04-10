@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Camera, Clock, Cpu, Radio, Router, ShieldCheck, WifiOff } from 'lucide-react'
-import { fetchDevices } from '../services/api'
+import { Camera, Clock, Cpu, Radio, RefreshCw, Router, ShieldCheck, WifiOff } from 'lucide-react'
+import { fetchDevices, subscribeSecurityDataChanged } from '../services/api'
 import { getAlertSeverityBadgeClasses } from '../utils/alertStyles'
 import { formatToIST } from '../utils/timeFormat'
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
 
 const DEVICE_ONLINE_WINDOW_MS = 30 * 1000
 const DEVICE_UNSTABLE_WINDOW_MS = 90 * 1000
@@ -130,6 +131,7 @@ function DevicesPage() {
   const [statusFilter, setStatusFilter] = useState('All')
   const [securityFilter, setSecurityFilter] = useState('All')
   const [lastRefresh, setLastRefresh] = useState(null)
+  const [isRefreshing, setIsRefreshing] = useState(false)
 
   const loadDevices = async () => {
     setIsLoading(true)
@@ -150,6 +152,35 @@ function DevicesPage() {
   useEffect(() => {
     loadDevices()
   }, [])
+
+  useEffect(() => {
+    return subscribeSecurityDataChanged(loadDevices)
+  }, [])
+
+  const handleManualRefresh = async () => {
+    setIsRefreshing(true)
+    try {
+      const response = await fetchDevices()
+      setDevices(normalizeDevices(response.devices || []))
+      setMeta(response.meta || {})
+      setLastRefresh(new Date())
+    } catch {
+      // Silent fail on manual refresh
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
+
+  useAutoRefresh(async () => {
+    try {
+      const response = await fetchDevices()
+      setDevices(normalizeDevices(response.devices || []))
+      setMeta(response.meta || {})
+      setLastRefresh(new Date())
+    } catch {
+      // Silent fail on auto-refresh
+    }
+  }, 12000)
 
   const filteredDevices = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -221,6 +252,16 @@ function DevicesPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              disabled={isRefreshing}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/50 px-3 py-2 text-sm text-slate-300 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+              title="Refresh devices"
+            >
+              <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
+              {isRefreshing ? 'Refreshing' : 'Refresh'}
+            </button>
             {lastRefresh ? (
               <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
                 <Clock size={12} />

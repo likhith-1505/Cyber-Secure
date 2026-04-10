@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.api.routes.events import create_event
@@ -11,6 +11,7 @@ from app.schemas.camera_intelligence import (
     CameraInferenceResult,
 )
 from app.services.camera_intelligence import infer_image
+from app.services import INFER_FORWARD_LIMIT, enforce_rate_limit
 
 router = APIRouter()
 
@@ -28,8 +29,16 @@ def infer_camera_image(payload: CameraInferenceRequest) -> CameraInferenceResult
 @router.post("/camera/intelligence/infer-and-forward", response_model=CameraInferenceForwardResult)
 def infer_and_forward_camera_image(
     payload: CameraInferenceForwardRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> CameraInferenceForwardResult:
+    enforce_rate_limit(
+        request=request,
+        endpoint_name="camera_infer_forward",
+        limit=INFER_FORWARD_LIMIT[0],
+        window_seconds=INFER_FORWARD_LIMIT[1],
+    )
+
     try:
         inference = infer_image(payload.image_path, payload.confidence_threshold)
     except FileNotFoundError as exc:
@@ -62,7 +71,7 @@ def infer_and_forward_camera_image(
     if context.room_location:
         event_payload["room_location"] = context.room_location
 
-    event_result = create_event(EventCreate(**event_payload), db)
+    event_result = create_event(EventCreate(**event_payload), request, db)
     return CameraInferenceForwardResult(
         inference=inference,
         forwarded=True,

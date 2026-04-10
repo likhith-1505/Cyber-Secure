@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core import get_elasticsearch_settings
 from app.db.session import get_db
 from app.models import Alert, Event, EventTelemetry, NotificationClear, NotificationRead, SystemSetting
-from app.services import get_pipeline_info
+from app.services import get_pipeline_info, reset_security_runtime_state
 from app.services.elasticsearch_service import get_client
 
 router = APIRouter()
@@ -57,6 +57,14 @@ def _normalize_theme(value: str | None) -> str:
     if candidate in {"dark", "light", "system"}:
         return candidate
     return SETTINGS_DEFAULTS["theme_appearance"]
+
+
+def _parse_bounded_int(value: object, default: int, min_value: int, max_value: int) -> int:
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        parsed = default
+    return max(min_value, min(max_value, parsed))
 
 
 def _serialize_settings(stored: dict[str, str], pipeline: dict[str, object], runtime_timezone: str) -> dict[str, object]:
@@ -171,7 +179,7 @@ def update_settings(payload: SettingsUpdateRequest, db: Session = Depends(get_db
         _save_setting(db, "away_mode", "true" if bool(security.get("away_mode")) else "false")
 
     if "intrusion_sensitivity" in security:
-        value = max(1, min(10, int(security.get("intrusion_sensitivity", 8))))
+        value = _parse_bounded_int(security.get("intrusion_sensitivity"), 8, 1, 10)
         _save_setting(db, "intrusion_sensitivity", str(value))
 
     if "alert_notifications" in alerts:
@@ -189,7 +197,7 @@ def update_settings(payload: SettingsUpdateRequest, db: Session = Depends(get_db
         )
 
     if "motion_sensitivity" in device_security:
-        value = max(1, min(10, int(device_security.get("motion_sensitivity", 7))))
+        value = _parse_bounded_int(device_security.get("motion_sensitivity"), 7, 1, 10)
         _save_setting(db, "motion_sensitivity", str(value))
 
     if "theme_appearance" in system:
@@ -278,6 +286,8 @@ def full_reset(payload: DangerActionRequest, db: Session = Depends(get_db)):
     except Exception:
         # Keep SQLite reset successful even if Elasticsearch cleanup is unavailable.
         elasticsearch_deleted = None
+
+    reset_security_runtime_state()
 
     return {
         "status": "success",
