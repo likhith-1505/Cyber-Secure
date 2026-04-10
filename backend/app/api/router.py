@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.routes.about import router as about_router
 from app.api.routes.alerts import router as alerts_router
 from app.api.routes.analytics import router as analytics_router
+from app.api.routes.camera_intelligence import router as camera_intelligence_router
 from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes.devices import router as devices_router
 from app.api.routes.events import router as events_router
@@ -21,6 +22,7 @@ api_router.include_router(alerts_router)
 api_router.include_router(logs_router)
 api_router.include_router(events_router)
 api_router.include_router(analytics_router)
+api_router.include_router(camera_intelligence_router)
 api_router.include_router(search_router)
 api_router.include_router(monitoring_router)
 api_router.include_router(notifications_router)
