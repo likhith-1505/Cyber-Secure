@@ -3,6 +3,7 @@ import { AlertOctagon, Clock, Database, Lock, Radar, RefreshCw, Search, ShieldAl
 import { fetchAlerts, subscribeSecurityDataChanged, updateAlertStatus } from '../services/api'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { getAlertSeverityBadgeClasses, getAlertStatusBadgeClasses } from '../utils/alertStyles'
+import { formatToIST } from '../utils/timeFormat'
 import { useSearchParams } from 'react-router-dom'
 
 const severityFilters = ['All', 'Critical', 'High', 'Medium', 'Low']
@@ -74,7 +75,7 @@ function AlertsPage() {
       const response = await fetchAlerts()
       setAlerts(normalizeAlerts(response))
       setLastRefresh(new Date())
-    } catch (_err) {
+    } catch {
       setError('Unable to load alerts data. Please try again.')
     } finally {
       setIsLoading(false)
@@ -95,7 +96,7 @@ function AlertsPage() {
       const response = await fetchAlerts()
       setAlerts(normalizeAlerts(response))
       setLastRefresh(new Date())
-    } catch (_err) {
+    } catch {
       // Silent fail on manual refresh
     } finally {
       setIsRefreshing(false)
@@ -108,7 +109,7 @@ function AlertsPage() {
       const response = await fetchAlerts()
       setAlerts(normalizeAlerts(response))
       setLastRefresh(new Date())
-    } catch (_err) {
+    } catch {
       // Silent fail on auto-refresh
     }
   }, 12000)
@@ -131,7 +132,7 @@ function AlertsPage() {
       setStatusMessage(`Alert ${alert.id} updated to ${alert.status}.`)
       window.dispatchEvent(new CustomEvent('security-event-created'))
       loadAlerts()
-    } catch (_err) {
+    } catch {
       setStatusError(`Unable to update alert ${alert.id}. Please try again.`)
       loadAlerts()
     } finally {
@@ -251,7 +252,7 @@ function AlertsPage() {
           {lastRefresh ? (
             <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
               <Clock size={12} />
-              Last updated {lastRefresh.toLocaleTimeString()}
+              Last updated {formatToIST(lastRefresh)}
             </div>
           ) : null}
         </div>
@@ -398,7 +399,7 @@ function AlertsPage() {
                       <p className="text-xs text-slate-400">{alert.sourceType}</p>
                     </td>
 
-                    <td className="px-4 py-3.5 text-slate-300">{alert.timestamp}</td>
+                    <td className="px-4 py-3.5 text-slate-300">{formatToIST(alert.timestamp)}</td>
                     <td className="px-4 py-3.5 text-slate-300">{alert.location}</td>
 
                     <td className="px-4 py-3.5">

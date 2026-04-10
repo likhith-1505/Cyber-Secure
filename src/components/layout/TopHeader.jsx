@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { pageTitles } from '../../config/navigation'
 import NotificationToastStack from '../notifications/NotificationToastStack'
 import { getAlertSeverityBadgeClasses } from '../../utils/alertStyles'
+import { formatToIST } from '../../utils/timeFormat'
 import {
   clearAllNotifications,
   fetchNotifications,
@@ -94,7 +95,7 @@ function TopHeader({ onOpenMenu }) {
       knownNotificationIdsRef.current = nextIds
       setNotifications(payload.notifications)
       setUnread(payload.unread)
-    } catch (_err) {
+    } catch {
       setError('Unable to load notifications')
     } finally {
       setIsLoading(false)
@@ -122,7 +123,7 @@ function TopHeader({ onOpenMenu }) {
         ),
       )
       setUnread((prev) => Math.max(0, prev - 1))
-    } catch (_err) {
+    } catch {
       // Keep current panel state on mark-read failure.
     }
   }
@@ -144,7 +145,7 @@ function TopHeader({ onOpenMenu }) {
     try {
       await markAllNotificationsRead()
       await loadNotifications()
-    } catch (_err) {
+    } catch {
       setError('Unable to mark all notifications as read')
     } finally {
       setIsActionLoading(false)
@@ -156,7 +157,7 @@ function TopHeader({ onOpenMenu }) {
     try {
       await clearAllNotifications()
       await loadNotifications()
-    } catch (_err) {
+    } catch {
       setError('Unable to clear notifications')
     } finally {
       setIsActionLoading(false)
@@ -291,7 +292,7 @@ function TopHeader({ onOpenMenu }) {
                         </div>
                         <p className="text-xs text-slate-300">{item.message}</p>
                         <div className="mt-2 flex items-center justify-between">
-                          <p className="text-[11px] text-slate-400">{item.timestamp || 'Timestamp unavailable'}</p>
+                          <p className="text-[11px] text-slate-400">{formatToIST(item.timestamp)}</p>
                           {item.read ? (
                             <span className="text-[11px] text-slate-500">Read</span>
                           ) : (

@@ -1,5 +1,6 @@
 import { AlertTriangle, BellRing, Info, ShieldAlert, X } from 'lucide-react'
 import { toSeverityBand } from '../../utils/alertStyles'
+import { formatToIST } from '../../utils/timeFormat'
 
 function getSeverityTheme(severity) {
   const band = toSeverityBand(severity)
@@ -57,22 +58,6 @@ function getSeverityTheme(severity) {
   }
 }
 
-function formatTime(value) {
-  if (!value) {
-    return ''
-  }
-
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) {
-    return ''
-  }
-
-  return parsed.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
 function NotificationToastStack({ toasts, onDismiss }) {
   if (toasts.length === 0) {
     return null
@@ -83,7 +68,7 @@ function NotificationToastStack({ toasts, onDismiss }) {
       {toasts.map((toast) => {
         const theme = getSeverityTheme(toast.severity)
         const Icon = theme.Icon
-        const time = formatTime(toast.timestamp)
+        const time = formatToIST(toast.timestamp)
 
         return (
           <article
@@ -118,7 +103,7 @@ function NotificationToastStack({ toasts, onDismiss }) {
                   <span className={['rounded-full border px-2 py-0.5 text-[10px]', theme.badge].join(' ')}>
                     {toast.severity}
                   </span>
-                  {time ? <span className="text-[10px] text-slate-400">{time}</span> : null}
+                  <span className="text-[10px] text-slate-400">{time}</span>
                 </div>
               </div>
             </div>

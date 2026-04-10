@@ -2,10 +2,17 @@ import { useEffect, useMemo, useState } from 'react'
 import { Camera, Clock, Cpu, Radio, Router, ShieldCheck, WifiOff } from 'lucide-react'
 import { fetchDevices } from '../services/api'
 import { getAlertSeverityBadgeClasses } from '../utils/alertStyles'
+import { formatToIST } from '../utils/timeFormat'
 
-const DEVICE_ONLINE_WINDOW_MS = 2 * 60 * 60 * 1000
+const DEVICE_ONLINE_WINDOW_MS = 30 * 1000
+const DEVICE_UNSTABLE_WINDOW_MS = 90 * 1000
 
 function deriveDeviceStatus(device) {
+  const backendStatus = String(device.health_status || device.status || '').toLowerCase()
+  if (backendStatus === 'online') return 'Online'
+  if (backendStatus === 'unstable') return 'Unstable'
+  if (backendStatus === 'offline') return 'Offline'
+
   const totalEvents = Number(device.total_events || 0)
   const totalAlerts = Number(device.total_alerts || 0)
   const hasActivity = totalEvents > 0 || totalAlerts > 0
@@ -16,7 +23,9 @@ function deriveDeviceStatus(device) {
 
   if (hasValidTimestamp) {
     const ageMs = Math.max(0, Date.now() - parsedLastSeen.getTime())
-    return ageMs <= DEVICE_ONLINE_WINDOW_MS ? 'Online' : 'Offline'
+    if (ageMs < DEVICE_ONLINE_WINDOW_MS) return 'Online'
+    if (ageMs <= DEVICE_UNSTABLE_WINDOW_MS) return 'Unstable'
+    return 'Offline'
   }
 
   if (!hasActivity) {
@@ -35,7 +44,7 @@ function normalizeDevices(data) {
     sensorType: device.sensor_type || null,
     location: device.room_location || device.location || 'Unknown',
     status: deriveDeviceStatus(device),
-    lastSeen: device.last_seen || 'Unknown',
+    lastSeen: formatToIST(device.last_seen_timestamp || device.last_seen),
     lastSeenTimestamp: device.last_seen_timestamp || null,
     securityState: device.security_status || device.security_state || 'Unknown',
     battery: device.battery,
@@ -69,6 +78,9 @@ function getPillClasses(value, category) {
     }
     if (value === 'Offline') {
       return 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+    }
+    if (value === 'Unstable') {
+      return 'border-amber-500/35 bg-amber-500/10 text-amber-200'
     }
     return 'border-slate-500/35 bg-slate-500/10 text-slate-200'
   }
@@ -128,7 +140,7 @@ function DevicesPage() {
       setDevices(normalizeDevices(response.devices || []))
       setMeta(response.meta || {})
       setLastRefresh(new Date())
-    } catch (_err) {
+    } catch {
       setError('Unable to load devices data. Please try again.')
     } finally {
       setIsLoading(false)
@@ -165,7 +177,7 @@ function DevicesPage() {
     return ['All', ...Array.from(values).sort()]
   }, [devices])
 
-  const statusFilters = ['All', 'Online', 'Offline', 'Unknown']
+  const statusFilters = ['All', 'Online', 'Unstable', 'Offline', 'Unknown']
 
   const securityOptions = useMemo(() => {
     const values = new Set(devices.map((device) => device.securityState).filter(Boolean))
@@ -212,7 +224,7 @@ function DevicesPage() {
             {lastRefresh ? (
               <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
                 <Clock size={12} />
-                Last updated {lastRefresh.toLocaleTimeString()}
+                Last updated {formatToIST(lastRefresh)}
               </div>
             ) : null}
             <div className="inline-flex items-center gap-2 rounded-xl border border-violet-500/35 bg-violet-500/10 px-3 py-2 text-xs text-violet-200">
@@ -228,7 +240,7 @@ function DevicesPage() {
 
         <p className="mb-4 text-xs text-slate-400">
           Last indexed event:{' '}
-          <span className="text-slate-300">{meta.last_indexed_event_timestamp || 'Not available'}</span>
+          <span className="text-slate-300">{formatToIST(meta.last_indexed_event_timestamp)}</span>
         </p>
 
         <div className="grid gap-3 lg:grid-cols-4">

@@ -3,6 +3,7 @@ import { ArrowDownAZ, ArrowUpAZ, Clock, Database, Filter, RefreshCw, Search } fr
 import { fetchLogs, subscribeSecurityDataChanged } from '../services/api'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { getAlertSeverityBadgeClasses } from '../utils/alertStyles'
+import { formatToIST } from '../utils/timeFormat'
 import { useSearchParams } from 'react-router-dom'
 
 const severityFilters = ['All', 'Critical', 'High', 'Medium', 'Low', 'Info']
@@ -29,19 +30,6 @@ function getPipelineClasses(status) {
   if (status === 'Queued') return 'border-violet-500/40 bg-violet-500/10 text-violet-200'
   if (status === 'Delayed') return 'border-amber-500/40 bg-amber-500/10 text-amber-200'
   return 'border-slate-500/40 bg-slate-500/10 text-slate-200'
-}
-
-function formatTimestamp(value) {
-  const date = new Date(value)
-  return date.toLocaleString('en-GB', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  })
 }
 
 function EventLogsPage() {
@@ -71,7 +59,7 @@ function EventLogsPage() {
       const response = await fetchLogs()
       setEventLogs(normalizeLogs(response))
       setLastRefresh(new Date())
-    } catch (_err) {
+    } catch {
       setError('Unable to load event logs. Please try again.')
     } finally {
       setIsLoading(false)
@@ -92,7 +80,7 @@ function EventLogsPage() {
       const response = await fetchLogs()
       setEventLogs(normalizeLogs(response))
       setLastRefresh(new Date())
-    } catch (_err) {
+    } catch {
       // Silent fail on manual refresh
     } finally {
       setIsRefreshing(false)
@@ -105,7 +93,7 @@ function EventLogsPage() {
       const response = await fetchLogs()
       setEventLogs(normalizeLogs(response))
       setLastRefresh(new Date())
-    } catch (_err) {
+    } catch {
       // Silent fail on auto-refresh
     }
   }, 12000)
@@ -233,7 +221,7 @@ function EventLogsPage() {
           {lastRefresh ? (
             <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
               <Clock size={12} />
-              Last updated {lastRefresh.toLocaleTimeString()}
+              Last updated {formatToIST(lastRefresh)}
             </div>
           ) : null}
         </div>
@@ -362,7 +350,7 @@ function EventLogsPage() {
                     <p className="text-xs text-slate-400">{log.sourceType}</p>
                   </td>
 
-                  <td className="px-4 py-3.5 text-slate-300">{formatTimestamp(log.timestamp)}</td>
+                  <td className="px-4 py-3.5 text-slate-300">{formatToIST(log.timestamp)}</td>
 
                   <td className="px-4 py-3.5">
                     <span

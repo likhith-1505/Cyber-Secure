@@ -18,6 +18,8 @@ const char* SENSOR_TYPE = "PIR";
 const char* EVENT_TYPE = "motion_detected";
 const char* SEVERITY = "Medium";
 const char* ROOM_LOCATION = "Garage";
+// Replace with current ESP32-PIR-001 key from seed_trusted_devices.py output.
+const char* API_KEY = "REPLACE_WITH_ESP32_PIR_API_KEY";
 
 bool lastStableReading = HIGH;
 bool lastRawReading = HIGH;
@@ -53,6 +55,7 @@ String buildPayload() {
   payload += "\"event_type\":\"" + String(EVENT_TYPE) + "\",";
   payload += "\"severity\":\"" + String(SEVERITY) + "\",";
   payload += "\"room_location\":\"" + String(ROOM_LOCATION) + "\",";
+  payload += "\"api_key\":\"" + String(API_KEY) + "\",";
   payload += "\"action_taken\":\"PIR trigger detected from Wokwi simulation\"";
   payload += "}";
   return payload;

@@ -29,6 +29,7 @@ import { useNavigate } from 'react-router-dom'
 import { createEvent, fetchDashboard, notifySecurityDataChanged, subscribeSecurityDataChanged } from '../services/api'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { getAlertSeverityBadgeClasses, getAlertStatusBadgeClasses } from '../utils/alertStyles'
+import { formatToIST } from '../utils/timeFormat'
 
 const simulatedEventTemplates = {
   motion_detected: {
@@ -230,7 +231,7 @@ function DashboardPage() {
       const data = await fetchDashboard()
       setDashboardData(data)
       setLastRefresh(new Date())
-    } catch (err) {
+    } catch {
       setError('Unable to load dashboard data. Please try again.')
     } finally {
       setIsLoading(false)
@@ -242,7 +243,7 @@ function DashboardPage() {
       const data = await fetchDashboard()
       setDashboardData(data)
       setLastRefresh(new Date())
-    } catch (_err) {
+    } catch {
       // Silent fail on background refresh, don't interrupt the view
     }
   }
@@ -253,7 +254,7 @@ function DashboardPage() {
       const data = await fetchDashboard()
       setDashboardData(data)
       setLastRefresh(new Date())
-    } catch (_err) {
+    } catch {
       // Silent fail on manual refresh too
     } finally {
       setIsRefreshing(false)
@@ -298,7 +299,7 @@ function DashboardPage() {
       setSimulateMessage(message)
       notifySecurityDataChanged()
       window.dispatchEvent(new CustomEvent('security-event-created'))
-    } catch (_err) {
+    } catch {
       setSimulateError('Unable to simulate event. Please try again.')
     } finally {
       setIsSimulating(false)
@@ -393,7 +394,7 @@ function DashboardPage() {
           {lastRefresh ? (
             <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
               <Clock size={12} />
-              Last updated {lastRefresh.toLocaleTimeString()}
+                Last updated {formatToIST(lastRefresh)}
             </div>
           ) : null}
         </div>

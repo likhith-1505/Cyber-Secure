@@ -22,6 +22,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { formatToIST } from '../utils/timeFormat'
 
 function StatusDot({ ok }) {
   return (
@@ -57,7 +58,7 @@ function ElasticPipelineStatus({ pipeline }) {
           </p>
           {pipeline.last_indexed_event_timestamp ? (
             <p className="mt-1 text-xs text-slate-400">
-              Last indexed event: <span className="text-slate-300">{pipeline.last_indexed_event_timestamp}</span>
+              Last indexed event: <span className="text-slate-300">{formatToIST(pipeline.last_indexed_event_timestamp)}</span>
             </p>
           ) : null}
         </div>
@@ -223,7 +224,7 @@ function MonitoringPage() {
       const payload = await fetchMonitoring()
       setMonitoring(normalizeMonitoring(payload))
       setLastUpdated(new Date())
-    } catch (_err) {
+    } catch {
       setError('Unable to load monitoring data. Please try again.')
     } finally {
       setIsLoading(false)
@@ -275,7 +276,7 @@ function MonitoringPage() {
         <div className="flex justify-end">
           <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
             <Clock size={12} />
-            Last updated {lastUpdated.toLocaleTimeString()}
+            Last updated {formatToIST(lastUpdated)}
           </div>
         </div>
       ) : null}

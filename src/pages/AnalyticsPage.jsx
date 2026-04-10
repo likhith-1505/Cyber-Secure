@@ -25,6 +25,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { formatToIST } from '../utils/timeFormat'
 
 
 function SectionCard({ title, subtitle, children, className = '' }) {
@@ -80,7 +81,7 @@ function AnalyticsPage() {
       const normalized = normalizeAnalytics(response)
       setAnalytics(normalized)
       setLastUpdated(new Date())
-    } catch (_err) {
+    } catch {
       setError('Unable to load analytics. Please try again.')
     } finally {
       setIsLoading(false)
@@ -132,7 +133,7 @@ function AnalyticsPage() {
         <div className="flex justify-end">
           <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
             <Clock size={12} />
-            Last updated {lastUpdated.toLocaleTimeString()}
+            Last updated {formatToIST(lastUpdated)}
           </div>
         </div>
       ) : null}
