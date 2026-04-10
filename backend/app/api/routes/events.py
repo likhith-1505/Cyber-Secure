@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models import Device, Event, EventTelemetry
 from app.schemas import EventCreate
+from app.services.device_health import update_device_heartbeat
 from app.services import (
     generate_alerts_for_event,
     index_event_to_elasticsearch,
@@ -130,6 +131,13 @@ def create_event(payload: EventCreate, db: Session = Depends(get_db)) -> dict[st
     event_time = payload.timestamp or datetime.now(timezone.utc)
     if event_time.tzinfo is None:
         event_time = event_time.replace(tzinfo=timezone.utc)
+
+    update_device_heartbeat(
+        authenticated_device,
+        seen_at=event_time,
+        battery_level=payload.battery_level,
+        signal_strength=payload.signal_strength,
+    )
 
     source_name, source_type, resolved_device_id = _resolve_event_source(payload, db)
     canonical_event_type = normalize_event_type(payload.event_type)

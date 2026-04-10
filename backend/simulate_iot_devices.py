@@ -15,7 +15,11 @@ from datetime import datetime, timezone
 
 DEFAULT_ENDPOINT = "http://127.0.0.1:8000/api/events"
 SEVERITY_LEVELS = ["Low", "Medium", "High"]
-NETWORK_CHOICES = ["online", "online", "online", "online", "online", "online", "unstable"]
+ONLINE_NETWORK_CHOICES = ["online", "online", "online", "online", "online", "unstable", "offline"]
+RECOVERING_NETWORK_CHOICES = ["online", "online", "unstable", "unstable", "offline"]
+
+OFFLINE_PAUSE_CHANCE = 0.06
+OFFLINE_PAUSE_RANGE_SECONDS = (20, 55)
 
 # Central mapping of device types to alert-engine-compatible event types.
 # All simulated devices must generate only these event types for alerts to fire.
@@ -32,15 +36,17 @@ class SimDevice:
     device_id: str
     device_name: str
     source_type: str
-    sensor_type: str
+    sensor_type: str | None
     room_location: str
     event_types: list[str]
     battery_level: float
     signal_strength: int
     api_key: str | None = None
     next_emit_at: float = field(default_factory=lambda: time.time() + random.uniform(2, 8))
+    offline_until: float = 0.0
+    recovering_until: float = 0.0
 
-    def build_payload(self) -> dict[str, object]:
+    def build_payload(self, now: float) -> dict[str, object]:
         event_type = random.choice(self.event_types)
         severity = random.choice(SEVERITY_LEVELS)
 
@@ -51,7 +57,10 @@ class SimDevice:
         signal_delta = random.randint(-4, 3)
         self.signal_strength = max(35, min(100, self.signal_strength + signal_delta))
 
-        network_status = random.choice(NETWORK_CHOICES)
+        if now < self.recovering_until:
+            network_status = random.choice(RECOVERING_NETWORK_CHOICES)
+        else:
+            network_status = random.choice(ONLINE_NETWORK_CHOICES)
 
         payload = {
             "event_type": event_type,
@@ -160,7 +169,26 @@ def run_simulator(endpoint: str) -> None:
         due_devices = [device for device in devices if now >= device.next_emit_at]
 
         for device in due_devices:
-            payload = device.build_payload()
+            if device.offline_until > now:
+                continue
+
+            if device.offline_until and now >= device.offline_until:
+                device.offline_until = 0.0
+                device.recovering_until = now + random.uniform(12, 20)
+                print(
+                    f"{datetime.now().strftime('%H:%M:%S')} | {device.device_name} | recovered and resumed events"
+                )
+
+            if random.random() < OFFLINE_PAUSE_CHANCE:
+                pause_for = random.uniform(*OFFLINE_PAUSE_RANGE_SECONDS)
+                device.offline_until = now + pause_for
+                device.next_emit_at = device.offline_until + random.uniform(1.0, 4.0)
+                print(
+                    f"{datetime.now().strftime('%H:%M:%S')} | {device.device_name} | going offline for {int(pause_for)}s"
+                )
+                continue
+
+            payload = device.build_payload(now)
             status_code, body = post_json(endpoint, payload)
 
             print(

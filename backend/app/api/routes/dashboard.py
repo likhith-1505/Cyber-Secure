@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.models import Alert, Device, Event
+from app.services.device_health import compute_health_status, parse_last_seen, reconcile_device_health
 from app.services import check_elasticsearch_health, elasticsearch_summary, get_pipeline_info
 
 router = APIRouter()
@@ -100,13 +101,15 @@ def _kibana_status_display(value: str) -> str:
     return "Disconnected"
 
 
-def _device_issue_label(device: Device) -> str:
+def _device_issue_label(device: Device, health_status: str) -> str:
     status = (device.status or "").strip().lower()
     telemetry_state = (device.telemetry_state or "").strip().lower()
     security_state = (device.security_state or "").strip().lower()
 
-    if status != "online":
+    if health_status == "offline" or status == "offline":
         return "offline"
+    if health_status == "unstable":
+        return "unstable telemetry"
     if isinstance(device.battery, int) and device.battery <= LOW_BATTERY_THRESHOLD:
         return "battery low"
     if isinstance(device.signal, int) and device.signal <= WEAK_SIGNAL_THRESHOLD:
@@ -120,6 +123,8 @@ def _device_issue_label(device: Device) -> str:
 
 @router.get("/dashboard")
 def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
+    reconcile_device_health(db)
+
     now = datetime.now(timezone.utc)
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     day_ago = now - timedelta(days=1)
@@ -129,7 +134,11 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
     alerts = db.query(Alert).order_by(Alert.created_at.desc(), Alert.id.desc()).all()
 
     total_devices = len(devices)
-    devices_online = sum(1 for device in devices if (device.status or "").strip().lower() == "online")
+    devices_online = sum(
+        1
+        for device in devices
+        if compute_health_status(parse_last_seen(device.last_seen), now=now) == "online"
+    )
     active_alerts = sum(
         1
         for alert in alerts
@@ -214,7 +223,8 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
         if not name:
             continue
 
-        issue = _device_issue_label(device)
+        health_status = compute_health_status(parse_last_seen(device.last_seen), now=now)
+        issue = _device_issue_label(device, health_status)
         if issue == "offline":
             offline_count += 1
             problematic_devices.append({"device": name, "issue": "offline"})
@@ -249,8 +259,8 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
 
     device_health_summary = {
         "total_devices": total_devices,
-        "warning_definition": "low battery / weak signal / unstable",
-        "offline_definition": "not reporting",
+        "warning_definition": "low battery / weak signal / unstable (30-90s heartbeat)",
+        "offline_definition": "no heartbeat for more than 90s",
         "problematic_devices": problematic_devices[:3],
     }
 

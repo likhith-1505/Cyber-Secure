@@ -5,6 +5,12 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.models import Alert, Device, Event
+from app.services.device_health import (
+    compute_health_status,
+    parse_last_seen,
+    reconcile_device_health,
+    status_label,
+)
 from app.services import check_elasticsearch_health, get_pipeline_info
 
 router = APIRouter()
@@ -61,22 +67,14 @@ def _infer_sensor_type(device_type: str | None, source_type: str | None) -> str 
     return candidate
 
 
-def _determine_device_status(last_seen: datetime | None, fallback_status: str | None) -> str:
-    now = datetime.now(timezone.utc)
-    seen_at = _to_utc(last_seen)
+def _determine_device_status(last_seen: datetime | None, fallback_status: str | None) -> tuple[str, str]:
+    status = compute_health_status(last_seen)
+    if last_seen is None and fallback_status:
+        fallback = (fallback_status or "").strip().lower()
+        if fallback in {"online", "unstable", "offline"}:
+            status = fallback
 
-    if seen_at is not None:
-        age_seconds = int((now - seen_at).total_seconds())
-        if age_seconds <= 2 * 3600:
-            return "Online"
-        return "Offline"
-
-    fallback = (fallback_status or "").strip().lower()
-    if fallback == "offline":
-        return "Offline"
-    if fallback == "online":
-        return "Unknown"
-    return "Unknown"
+    return status_label(status), status
 
 
 def _determine_security_status(
@@ -112,6 +110,8 @@ def _make_inferred_device_id(name: str) -> str:
 
 @router.get("/devices")
 def get_devices(db: Session = Depends(get_db)) -> dict[str, object]:
+    reconcile_device_health(db)
+
     devices = db.query(Device).order_by(Device.id.asc()).all()
     events = db.query(Event).order_by(Event.timestamp.desc(), Event.id.desc()).all()
     alerts = db.query(Alert).order_by(Alert.timestamp.desc(), Alert.id.desc()).all()
@@ -131,6 +131,7 @@ def get_devices(db: Session = Depends(get_db)) -> dict[str, object]:
             "sensor_type": _infer_sensor_type(device.type, None),
             "room_location": device.location,
             "fallback_status": device.status,
+            "last_seen_at": parse_last_seen(device.last_seen),
             "battery": device.battery,
             "signal": device.signal,
             "health": device.health,
@@ -226,9 +227,11 @@ def get_devices(db: Session = Depends(get_db)) -> dict[str, object]:
         latest_event_time = _to_utc(latest_event.timestamp) if latest_event else None
         latest_alert_time = _to_utc(latest_alert.timestamp) if latest_alert else None
 
-        last_seen_timestamp = latest_event_time
-        if latest_alert_time and (last_seen_timestamp is None or latest_alert_time > last_seen_timestamp):
-            last_seen_timestamp = latest_alert_time
+        last_seen_timestamp = entry.get("last_seen_at")
+        if last_seen_timestamp is None:
+            last_seen_timestamp = latest_event_time
+            if latest_alert_time and (last_seen_timestamp is None or latest_alert_time > last_seen_timestamp):
+                last_seen_timestamp = latest_alert_time
 
         latest_severity = "Unknown"
         if latest_event and latest_alert:
@@ -246,7 +249,7 @@ def get_devices(db: Session = Depends(get_db)) -> dict[str, object]:
         )
         telemetry_status = latest_pipeline_status.title() if latest_pipeline_status else "No Data"
 
-        status = _determine_device_status(last_seen_timestamp, entry.get("fallback_status"))
+        status, health_status = _determine_device_status(last_seen_timestamp, entry.get("fallback_status"))
         security_status = _determine_security_status(
             active_alerts=active_alerts,
             total_alerts=len(device_alerts),
@@ -265,6 +268,7 @@ def get_devices(db: Session = Depends(get_db)) -> dict[str, object]:
                 ),
                 "room_location": entry.get("room_location") or "Unknown",
                 "status": status,
+                "health_status": health_status,
                 "security_status": security_status,
                 "last_seen": _format_last_seen(last_seen_timestamp),
                 "last_seen_timestamp": last_seen_timestamp.isoformat() if last_seen_timestamp else None,
