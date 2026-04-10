@@ -3,7 +3,7 @@ import re
 
 from sqlalchemy.orm import Session
 
-from app.models import Alert, Event
+from app.models import Alert, Device, Event
 from app.services.event_normalization import normalize_event_type
 
 SENSITIVE_LOCATIONS = {"front door", "garage"}
@@ -26,6 +26,26 @@ def _telemetry_hint(telemetry: dict[str, object] | None, key: str) -> str:
         return ""
     value = telemetry.get(key)
     return _normalize_hint(str(value)) if value is not None else ""
+
+
+def _is_trusted_camera_device(db: Session, event: Event, telemetry: dict[str, object] | None) -> bool:
+    if not telemetry:
+        return False
+
+    lookup_device: Device | None = None
+
+    telemetry_device_id = telemetry.get("device_id")
+    if telemetry_device_id:
+        lookup_device = db.query(Device).filter(Device.device_id == str(telemetry_device_id)).first()
+
+    if lookup_device is None and event.source:
+        lookup_device = db.query(Device).filter(Device.name == event.source).first()
+
+    if lookup_device is None:
+        return False
+
+    device_type = (lookup_device.type or "").strip().lower()
+    return bool(lookup_device.is_trusted and lookup_device.is_active and "camera" in device_type)
 
 
 def _build_alert(
@@ -58,6 +78,8 @@ def generate_alerts_for_event(
     pipeline_status = (event.pipeline_status or "").lower().strip()
     source_type_hint = _telemetry_hint(telemetry, "source_type") or _normalize_hint(event.source_type)
     sensor_type_hint = _telemetry_hint(telemetry, "sensor_type")
+    event_severity = (event.severity or "").strip().lower()
+    is_trusted_camera = _is_trusted_camera_device(db, event, telemetry)
 
     if event_type == "unknown_device_attempt":
         generated.append(
@@ -92,7 +114,13 @@ def generate_alerts_for_event(
             )
         )
 
-    if event_type == "camera_human_detected" and location in CAMERA_CRITICAL_LOCATIONS:
+    if (
+        event_type == "camera_human_detected"
+        and (
+            location in CAMERA_CRITICAL_LOCATIONS
+            or (is_trusted_camera and event_severity in {"high", "critical"})
+        )
+    ):
         generated.append(
             _build_alert(
                 event,

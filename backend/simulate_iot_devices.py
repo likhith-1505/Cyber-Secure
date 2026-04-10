@@ -30,6 +30,13 @@ EVENT_TYPE_MAP = {
     "gateway": "unknown_device_attempt",
 }
 
+REQUIRED_KEY_ENV_VARS = [
+    "PIR_API_KEY",
+    "DOOR_API_KEY",
+    "CAM_API_KEY",
+    "GATEWAY_API_KEY",
+]
+
 
 @dataclass
 class SimDevice:
@@ -222,13 +229,46 @@ def parse_args() -> argparse.Namespace:
         help=f"Events API endpoint (default: {DEFAULT_ENDPOINT})",
     )
     parser.add_argument("--seed", type=int, default=None, help="Optional random seed")
+    parser.add_argument(
+        "--allow-missing-keys",
+        action="store_true",
+        help="Allow simulator to run even when API key environment variables are missing",
+    )
     return parser.parse_args()
+
+
+def validate_required_api_keys(allow_missing_keys: bool = False) -> bool:
+    missing = [env_name for env_name in REQUIRED_KEY_ENV_VARS if not os.environ.get(env_name)]
+    if not missing:
+        return True
+
+    if allow_missing_keys:
+        print("Warning: running with missing API key environment variables:")
+        for env_name in missing:
+            print(f"- {env_name}")
+        print("Requests from affected devices will likely fail with http=401.")
+        return True
+
+    print("Error: missing required API key environment variables.")
+    for env_name in missing:
+        print(f"- {env_name}")
+    print("Export these in the same terminal before starting the simulator, for example:")
+    print('  export PIR_API_KEY="<pir-key>"')
+    print('  export DOOR_API_KEY="<door-key>"')
+    print('  export CAM_API_KEY="<camera-key>"')
+    print('  export GATEWAY_API_KEY="<gateway-key>"')
+    print("Then run: python3 simulate_iot_devices.py")
+    print("Use --allow-missing-keys to bypass this check for troubleshooting.")
+    return False
 
 
 def main() -> None:
     args = parse_args()
     if args.seed is not None:
         random.seed(args.seed)
+
+    if not validate_required_api_keys(allow_missing_keys=args.allow_missing_keys):
+        raise SystemExit(1)
 
     try:
         run_simulator(args.endpoint)

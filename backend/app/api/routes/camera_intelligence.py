@@ -1,6 +1,15 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
-from app.schemas.camera_intelligence import CameraInferenceRequest, CameraInferenceResult
+from app.api.routes.events import create_event
+from app.db.session import get_db
+from app.schemas import EventCreate
+from app.schemas.camera_intelligence import (
+    CameraInferenceForwardRequest,
+    CameraInferenceForwardResult,
+    CameraInferenceRequest,
+    CameraInferenceResult,
+)
 from app.services.camera_intelligence import infer_image
 
 router = APIRouter()
@@ -14,3 +23,49 @@ def infer_camera_image(payload: CameraInferenceRequest) -> CameraInferenceResult
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Camera inference failed: {exc}") from exc
+
+
+@router.post("/camera/intelligence/infer-and-forward", response_model=CameraInferenceForwardResult)
+def infer_and_forward_camera_image(
+    payload: CameraInferenceForwardRequest,
+    db: Session = Depends(get_db),
+) -> CameraInferenceForwardResult:
+    try:
+        inference = infer_image(payload.image_path, payload.confidence_threshold)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Camera inference failed: {exc}") from exc
+
+    if inference.event_payload is None:
+        return CameraInferenceForwardResult(
+            inference=inference,
+            forwarded=False,
+            forward_result=None,
+            message="No forwardable event generated from detections",
+        )
+
+    if payload.forward_context is None:
+        return CameraInferenceForwardResult(
+            inference=inference,
+            forwarded=False,
+            forward_result=None,
+            message="Event payload generated but forward_context missing",
+        )
+
+    context = payload.forward_context
+    event_payload = dict(inference.event_payload)
+    event_payload["device_id"] = context.device_id
+    event_payload["device_name"] = context.device_name
+    event_payload["source_device"] = context.source_device or context.device_name
+    event_payload["api_key"] = context.api_key
+    if context.room_location:
+        event_payload["room_location"] = context.room_location
+
+    event_result = create_event(EventCreate(**event_payload), db)
+    return CameraInferenceForwardResult(
+        inference=inference,
+        forwarded=True,
+        forward_result=event_result,
+        message="Inference event forwarded to /api/events successfully",
+    )

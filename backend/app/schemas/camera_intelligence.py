@@ -11,3 +11,22 @@ class CameraInferenceResult(BaseModel):
     detections: list[dict[str, object]]
     backend_event_types: list[str]
     event_payload: dict[str, object] | None
+
+
+class CameraForwardContext(BaseModel):
+    device_id: str = Field(..., min_length=2, max_length=64)
+    device_name: str = Field(..., min_length=2, max_length=120)
+    api_key: str = Field(..., min_length=8, max_length=128)
+    source_device: str | None = Field(default=None, min_length=2, max_length=120)
+    room_location: str | None = Field(default=None, min_length=2, max_length=120)
+
+
+class CameraInferenceForwardRequest(CameraInferenceRequest):
+    forward_context: CameraForwardContext | None = None
+
+
+class CameraInferenceForwardResult(BaseModel):
+    inference: CameraInferenceResult
+    forwarded: bool
+    forward_result: dict[str, object] | None
+    message: str
