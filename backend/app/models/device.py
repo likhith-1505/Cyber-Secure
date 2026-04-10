@@ -1,4 +1,4 @@
-from sqlalchemy import DateTime, Integer, String
+from sqlalchemy import Boolean, DateTime, Integer, String
 from sqlalchemy.orm import mapped_column
 from sqlalchemy.sql import func
 
@@ -20,6 +20,9 @@ class Device(Base):
     battery = mapped_column(Integer, nullable=True)
     signal = mapped_column(Integer, nullable=False)
     health = mapped_column(Integer, nullable=False)
+    api_key = mapped_column(String(128), unique=True, index=True, nullable=True)
+    is_trusted = mapped_column(Boolean, default=False, nullable=False)
+    is_active = mapped_column(Boolean, default=True, nullable=False)
     created_at = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

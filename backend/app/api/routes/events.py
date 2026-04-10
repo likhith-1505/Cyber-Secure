@@ -71,8 +71,62 @@ def _resolve_event_source(payload: EventCreate, db: Session) -> tuple[str, str, 
     )
 
 
+def _authenticate_device(payload: EventCreate, db: Session) -> Device | None:
+    """
+    Authenticate device by checking trusted device registry.
+    Returns Device if valid; raises HTTPException if unauthorized.
+    """
+    device_id = payload.device_id
+    device_name = payload.device_name
+    source_device = payload.source_device
+    api_key = payload.api_key
+
+    # Resolve which device identifier to use
+    lookup_device = None
+    if source_device:
+        lookup_device = db.query(Device).filter(Device.name == source_device.strip()).first()
+    elif device_id:
+        lookup_device = db.query(Device).filter(Device.device_id == device_id.strip()).first()
+    elif device_name:
+        lookup_device = db.query(Device).filter(Device.name == device_name.strip()).first()
+
+    # Device not found in registry
+    if lookup_device is None:
+        identifier = source_device or device_id or device_name or "unknown"
+        logger.warning(f"Authentication failed: Unknown device '{identifier}'")
+        raise HTTPException(
+            status_code=401,
+            detail=f"Device not registered: {identifier}",
+        )
+
+    # Device not active
+    if not lookup_device.is_active:
+        logger.warning(f"Authentication failed: Device '{lookup_device.device_id}' not active")
+        raise HTTPException(
+            status_code=403,
+            detail=f"Device not active: {lookup_device.device_id}",
+        )
+
+    # Check if device is trusted (requires API key validation)
+    if lookup_device.is_trusted and lookup_device.api_key:
+        if not api_key or api_key != lookup_device.api_key:
+            logger.warning(f"Authentication failed: Invalid API key for device '{lookup_device.device_id}'")
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or missing API key",
+            )
+    elif lookup_device.is_trusted and not lookup_device.api_key:
+        # Device is marked trusted but has no key set yet - allow for now
+        logger.warning(f"Warning: Device '{lookup_device.device_id}' is trusted but has no API key")
+
+    return lookup_device
+
+
 @router.post("/events")
 def create_event(payload: EventCreate, db: Session = Depends(get_db)) -> dict[str, object]:
+    # Authenticate device before processing event
+    authenticated_device = _authenticate_device(payload, db)
+
     event_time = payload.timestamp or datetime.now(timezone.utc)
     if event_time.tzinfo is None:
         event_time = event_time.replace(tzinfo=timezone.utc)

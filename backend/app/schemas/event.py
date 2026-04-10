@@ -21,4 +21,5 @@ class EventCreate(BaseModel):
     network_status: Literal["online", "offline", "unstable"] | None = None
     image_url: str | None = Field(default=None, max_length=500)
     capture_reference: str | None = Field(default=None, max_length=255)
+    api_key: str | None = Field(default=None, min_length=8, max_length=128)
     pipeline_status: str | None = None
