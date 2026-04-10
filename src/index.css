@@ -9,6 +9,14 @@
   color-scheme: dark;
 }
 
+html.theme-dark {
+  color-scheme: dark;
+}
+
+html.theme-light {
+  color-scheme: light;
+}
+
 * {
   scrollbar-width: thin;
   scrollbar-color: #4c1d95 #0f172a;
@@ -37,4 +45,48 @@ body,
 body {
   margin: 0;
   background: #020617;
+}
+
+html.theme-light body {
+  background: #f8fafc;
+}
+
+html.theme-light * {
+  scrollbar-color: #94a3b8 #e2e8f0;
+}
+
+html.theme-light *::-webkit-scrollbar-track {
+  background: #e2e8f0;
+}
+
+html.theme-light *::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+}
+
+html.theme-light .bg-slate-950\/55,
+html.theme-light .bg-slate-900\/55 {
+  background-color: rgba(248, 250, 252, 0.94) !important;
+}
+
+html.theme-light .bg-slate-800,
+html.theme-light .bg-slate-800\/80,
+html.theme-light .bg-slate-900,
+html.theme-light .bg-slate-950 {
+  background-color: #e2e8f0 !important;
+}
+
+html.theme-light .border-slate-800,
+html.theme-light .border-slate-700 {
+  border-color: #cbd5e1 !important;
+}
+
+html.theme-light .text-slate-100,
+html.theme-light .text-slate-200,
+html.theme-light .text-slate-300 {
+  color: #0f172a !important;
+}
+
+html.theme-light .text-slate-400,
+html.theme-light .text-slate-500 {
+  color: #334155 !important;
 }

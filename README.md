@@ -1,167 +1,144 @@
 # Home Intrusion Detection
 
-A full-stack smart home security dashboard built with React and FastAPI.
+This project is a local smart-home security lab you can run end-to-end.
 
-The project simulates security events, generates alerts, tracks device and pipeline health, and exposes everything through a backend API. The frontend consumes live backend data (no static dashboard mock pages) and supports both manual refresh and lightweight auto-refresh on key monitoring views.
+It gives you:
+- a live React dashboard
+- a FastAPI backend for device events
+- alert generation and notifications
+- trusted-device authentication with API keys
+- optional Elasticsearch/Kibana indexing
+- camera intelligence inference that can forward detections into the same event pipeline
 
-## Tech Stack
+## Stack
 
-Frontend
-- React 19 + Vite
-- React Router
-- Recharts
+Frontend:
+- React + Vite
 - Tailwind CSS
-- Lucide icons
+- Recharts
 
-Backend
+Backend:
 - FastAPI
 - SQLAlchemy
 - SQLite
 
-Local Observability
-- Elasticsearch 9.x
-- Kibana 9.x
+Observability:
+- Elasticsearch
+- Kibana
 
-## Project Structure
+## Quick Start
 
-```
-HomeIntrusion-Detection/
-├── src/                        # React app
-│   ├── pages/                  # Dashboard, Alerts, Event Logs, etc.
-│   ├── services/api.js         # Shared API client + refresh event helpers
-│   └── hooks/useAutoRefresh.js # Mounted-page polling hook (12s default)
-├── backend/
-│   ├── app/
-│   │   ├── api/routes/         # FastAPI route modules
-│   │   ├── db/                 # SQLAlchemy setup/init
-│   │   └── main.py             # FastAPI app entrypoint
-│   ├── cyber_secure.db         # SQLite database
-│   └── requirements.txt
-└── README.md
-```
-
-## Features
-
-- Live dashboard stats from backend aggregates
-- Event simulation endpoint to generate real event + alert records
-- Alerts page with filtering, status updates, and SOC-style triage flow
-- Event Logs page with insertion-order sorting (`created_at`) and filtering
-- Manual refresh controls on Dashboard, Alerts, and Event Logs
-- Lightweight auto-refresh while pages are mounted
-- Overlap-safe refresh behavior (no duplicate in-flight polling calls)
-
-## API Overview
-
-Base URL: `http://localhost:8000`
-
-Core endpoints
-- `GET /health`
-- `GET /api/dashboard`
-- `GET /api/devices`
-- `GET /api/alerts`
-- `PATCH /api/alerts/{alert_id}/status`
-- `GET /api/logs`
-- `POST /api/events`
-- `GET /api/analytics`
-- `GET /api/monitoring`
-- `GET /api/integrations`
-- `GET /api/settings`
-- `GET /api/about`
-
-## Frontend Routes
-
-- `/dashboard`
-- `/devices`
-- `/alerts`
-- `/event-logs`
-- `/analytics`
-- `/monitoring`
-- `/integrations`
-- `/settings`
-- `/about`
-
-## Local Setup
-
-### 1. Backend
-
-From project root:
+1. Start backend
 
 ```bash
 cd backend
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+python3 -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Backend will be available at:
-- `http://localhost:8000`
-- Health check: `http://localhost:8000/health`
-
-### 2. Frontend
-
-From project root (new terminal):
+2. Start frontend (new terminal)
 
 ```bash
+cd /path/to/HomeIntrusion-Detection
 npm install
 npm run dev
 ```
 
-Frontend will run at:
-- `http://localhost:5173`
+3. Open UI
 
-## Environment Configuration
+- Frontend: http://127.0.0.1:5173
+- Backend health: http://127.0.0.1:8000/health
 
-Frontend API base URL can be overridden with:
+## Device Auth Setup (One-Time)
 
-```bash
-VITE_API_BASE_URL=http://localhost:8000
-```
-
-If not set, the app defaults to `http://localhost:8000`.
-
-## Build and Lint
+Run this once to seed trusted devices (or after DB reset):
 
 ```bash
-npm run build
-npm run preview
-npm run lint
+cd backend
+source .venv/bin/activate
+python3 seed_trusted_devices.py
 ```
 
-## Refresh Behavior (Monitoring Pages)
-
-Dashboard, Alerts, and Event Logs use two refresh mechanisms:
-
-- Manual refresh button for user-driven pull
-- Auto-refresh interval (12 seconds by default) while page is mounted
-
-Implementation notes:
-- Polling is mount-scoped and cleaned up on unmount
-- Overlapping requests are blocked by an in-flight guard
-- API GET requests use `cache: no-store` to avoid stale responses
-
-## Elasticsearch and Kibana (Local)
-
-Current setup target:
-- Single-node local development/demo
-- Elasticsearch running locally with security enabled
-- Kibana running locally
-
-Kibana URLs:
-- HTTP (default): `http://localhost:5601`
-- HTTPS (if enabled in `kibana.yml`): `https://localhost:5601`
-
-Common checks:
+Then export keys in the same shell where you run simulation/demo commands:
 
 ```bash
-sudo systemctl status elasticsearch kibana --no-pager
-sudo journalctl -u elasticsearch -u kibana -f
+export PIR_API_KEY="<pir-key>"
+export DOOR_API_KEY="<door-key>"
+export CAM_API_KEY="<camera-key>"
+export GATEWAY_API_KEY="<gateway-key>"
 ```
+
+## Demo Scenarios (Clean and Repeatable)
+
+Use the helper script to avoid noisy continuous traffic:
+
+```bash
+cd backend
+source .venv/bin/activate
+
+./demo_scenarios.sh pir
+./demo_scenarios.sh unauthorized
+./demo_scenarios.sh camera
+```
+
+Or run all three in order:
+
+```bash
+./demo_scenarios.sh all
+```
+
+What each one does:
+- `pir`: sends one trusted PIR motion event
+- `unauthorized`: sends one rogue/unregistered device event (expected 401)
+- `camera`: runs inference and forwards a person detection event
+
+## Settings Page (Functional)
+
+The Settings page now persists real controls:
+- Away Mode
+- Alert Notifications
+- Device Auto-Block
+- Motion Sensitivity
+- Intrusion Sensitivity
+- Theme (Dark, Light, System)
+
+Theme is applied immediately and survives refresh.
+
+## Danger Zone Actions
+
+Settings includes protected destructive actions with confirmation:
+- Clear Alerts
+- Clear Event Logs
+- Clear Notifications
+- Full System Reset / Delete All Data
+
+For safety, each action requires typing `DELETE`.
+
+Full reset clears security runtime data and settings, and attempts to clear indexed Elasticsearch docs. Trusted devices remain preserved so auth setup is not lost.
+
+## Useful Endpoints
+
+- `GET /health`
+- `POST /api/events`
+- `GET /api/dashboard`
+- `GET /api/alerts`
+- `GET /api/logs`
+- `GET /api/notifications`
+- `GET /api/settings`
+- `PATCH /api/settings`
+- `POST /api/settings/danger/clear-alerts`
+- `POST /api/settings/danger/clear-event-logs`
+- `POST /api/settings/danger/clear-notifications`
+- `POST /api/settings/danger/full-reset`
+- `POST /api/camera/intelligence/infer`
+- `POST /api/camera/intelligence/infer-and-forward`
 
 ## Notes
 
-- SQLite DB file is currently in `backend/cyber_secure.db`
-- CORS is enabled in backend for common local frontend origins (`5173`, `3000`)
-- The app is designed to run frontend and backend as separate local processes
+- Primary local DB: `backend/cyber_secure.db`
+- YOLO weights are downloaded locally as needed (`backend/yolov8n.pt`)
+- If backend code changes, restart uvicorn to pick up new routes/models
 
 

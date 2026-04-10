@@ -4,5 +4,14 @@ from app.models.event import Event
 from app.models.event_telemetry import EventTelemetry
 from app.models.notification_clear import NotificationClear
 from app.models.notification_read import NotificationRead
+from app.models.system_setting import SystemSetting
 
-__all__ = ["Alert", "Device", "Event", "EventTelemetry", "NotificationClear", "NotificationRead"]
+__all__ = [
+    "Alert",
+    "Device",
+    "Event",
+    "EventTelemetry",
+    "NotificationClear",
+    "NotificationRead",
+    "SystemSetting",
+]

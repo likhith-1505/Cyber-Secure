@@ -51,8 +51,10 @@ backend/.venv/
 backend/*.db
 backend/*.sqlite
 backend/*.sqlite3
+backend/yolov8n.pt
 backend/uploads/
 backend/tmp/
+backend/__pycache__/
 
 DEVICE_AUTH_GUIDE.md
 LOCAL_RUN_AND_SECRETS.md
@@ -73,3 +75,7 @@ backend/keys/
 # Build outputs
 build/
 out/
+
+# Local tooling
+.direnv/
+.envrc

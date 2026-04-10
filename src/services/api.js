@@ -45,6 +45,18 @@ async function apiPatch(path, body) {
   return response.json()
 }
 
+async function apiDelete(path) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'DELETE',
+  })
+
+  if (!response.ok) {
+    throw new Error(`Request failed with status ${response.status}`)
+  }
+
+  return response.json()
+}
+
 export async function fetchDashboard() {
   const payload = await apiGet('/api/dashboard')
 
@@ -185,6 +197,16 @@ export async function fetchSettings() {
   return payload.data
 }
 
+export async function updateSettings(payload) {
+  const response = await apiPatch('/api/settings', payload)
+
+  if (!response || response.status !== 'success' || !response.data) {
+    throw new Error('Invalid settings update response format')
+  }
+
+  return response
+}
+
 export async function fetchNotifications(limit = 30) {
   const payload = await apiGet(`/api/notifications?limit=${limit}`)
 
@@ -223,19 +245,47 @@ export async function markAllNotificationsRead() {
 }
 
 export async function clearAllNotifications() {
-  const response = await fetch(`${API_BASE_URL}/api/notifications/clear-all`, {
-    method: 'DELETE',
-  })
-
-  if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`)
-  }
-
-  const payload = await response.json()
+  const payload = await apiDelete('/api/notifications/clear-all')
   if (!payload || payload.status !== 'success' || !payload.data) {
     throw new Error('Invalid clear all notifications response format')
   }
 
+  return payload.data
+}
+
+export async function clearAlertsDanger(confirmText = 'DELETE') {
+  const payload = await apiPost('/api/settings/danger/clear-alerts', { confirm_text: confirmText })
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid clear alerts response format')
+  }
+  return payload.data
+}
+
+export async function clearEventLogsDanger(confirmText = 'DELETE') {
+  const payload = await apiPost('/api/settings/danger/clear-event-logs', {
+    confirm_text: confirmText,
+  })
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid clear event logs response format')
+  }
+  return payload.data
+}
+
+export async function clearNotificationsDanger(confirmText = 'DELETE') {
+  const payload = await apiPost('/api/settings/danger/clear-notifications', {
+    confirm_text: confirmText,
+  })
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid clear notifications response format')
+  }
+  return payload.data
+}
+
+export async function fullResetDanger(confirmText = 'DELETE') {
+  const payload = await apiPost('/api/settings/danger/full-reset', { confirm_text: confirmText })
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid full reset response format')
+  }
   return payload.data
 }
 
