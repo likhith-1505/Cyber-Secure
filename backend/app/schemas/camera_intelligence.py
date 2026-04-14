@@ -11,6 +11,9 @@ class CameraInferenceResult(BaseModel):
     detections: list[dict[str, object]]
     backend_event_types: list[str]
     event_payload: dict[str, object] | None
+    annotated_image_path: str | None
+    detection_count: int
+    highest_confidence: float | None
 
 
 class CameraForwardContext(BaseModel):

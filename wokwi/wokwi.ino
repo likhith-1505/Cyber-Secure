@@ -1,25 +1,22 @@
 #include <WiFi.h>
 #include <HTTPClient.h>
-#include <WiFiClientSecure.h>
 
 const char* WIFI_SSID = "Wokwi-GUEST";
 const char* WIFI_PASSWORD = "";
-
-// Replace this line with your active ngrok URL.
-const char* EVENTS_ENDPOINT = "https://depose-plunging-consent.ngrok-free.dev";
+const char* EVENTS_ENDPOINT = "http://host.wokwi.internal:8000/api/events";
+const char* HEALTH_ENDPOINT = "http://host.wokwi.internal:8000/health";
 
 const int BUTTON_PIN = 14;
 const unsigned long DEBOUNCE_MS = 50;
 
 const char* DEVICE_ID = "ESP32-PIR-001";
-const char* DEVICE_NAME = "Garage PIR Node";
+const char* DEVICE_NAME = "Garage PIR Sensor";
 const char* SOURCE_TYPE = "Sensor";
 const char* SENSOR_TYPE = "PIR";
 const char* EVENT_TYPE = "motion_detected";
 const char* SEVERITY = "Medium";
 const char* ROOM_LOCATION = "Garage";
-// Replace with current ESP32-PIR-001 key from seed_trusted_devices.py output.
-const char* API_KEY = "REPLACE_WITH_ESP32_PIR_API_KEY";
+const char* API_KEY = "43zQHXeLHHKQsA069TOBOtTrMwzc29f8uBBbxjXHfLs";
 
 bool lastStableReading = HIGH;
 bool lastRawReading = HIGH;
@@ -27,16 +24,14 @@ bool buttonLatched = false;
 unsigned long lastDebounceTime = 0;
 
 void connectWiFi() {
-  if (WiFi.status() == WL_CONNECTED) {
-    return;
-  }
+  if (WiFi.status() == WL_CONNECTED) return;
 
   Serial.print("Connecting to WiFi");
   WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD, 6);
 
   while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
+    delay(300);
     Serial.print(".");
   }
 
@@ -66,23 +61,22 @@ bool postEvent() {
     connectWiFi();
   }
 
-  WiFiClientSecure client;
-  client.setInsecure();
-
   HTTPClient http;
-  if (!http.begin(client, EVENTS_ENDPOINT)) {
+  http.setTimeout(10000);
+
+  if (!http.begin(EVENTS_ENDPOINT)) {
     Serial.println("HTTP begin failed");
     return false;
   }
 
   http.addHeader("Content-Type", "application/json");
 
-  const String payload = buildPayload();
+  String payload = buildPayload();
   Serial.println("Sending event payload:");
   Serial.println(payload);
 
-  const int code = http.POST(payload);
-  const String response = http.getString();
+  int code = http.POST(payload);
+  String response = http.getString();
 
   Serial.print("Backend response code: ");
   Serial.println(code);
@@ -90,7 +84,32 @@ bool postEvent() {
   Serial.println(response);
 
   http.end();
-  return code > 0 && code < 300;
+  return code >= 200 && code < 300;
+}
+
+bool testBackendHealth() {
+  if (WiFi.status() != WL_CONNECTED) {
+    connectWiFi();
+  }
+
+  HTTPClient http;
+  http.setTimeout(10000);
+
+  if (!http.begin(HEALTH_ENDPOINT)) {
+    Serial.println("Health check begin failed");
+    return false;
+  }
+
+  int code = http.GET();
+  String response = http.getString();
+
+  Serial.print("Health check response code: ");
+  Serial.println(code);
+  Serial.print("Health check response body: ");
+  Serial.println(response);
+
+  http.end();
+  return code >= 200 && code < 300;
 }
 
 void setup() {
@@ -98,13 +117,14 @@ void setup() {
   delay(500);
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   connectWiFi();
+  bool healthOk = testBackendHealth();
+  Serial.println(healthOk ? "Local backend reachable" : "Local backend NOT reachable");
   Serial.println("Wokwi PIR node ready. Button idle = 1, press = 0.");
 }
 
 void loop() {
-  connectWiFi();
-
   const bool rawReading = digitalRead(BUTTON_PIN);
+
   if (rawReading != lastRawReading) {
     lastDebounceTime = millis();
     lastRawReading = rawReading;
@@ -115,7 +135,7 @@ void loop() {
 
     if (lastStableReading == LOW && !buttonLatched) {
       Serial.println("Button pressed: PIR trigger detected");
-      const bool ok = postEvent();
+      bool ok = postEvent();
       Serial.println(ok ? "Event posted successfully" : "Event post failed");
       buttonLatched = true;
     }

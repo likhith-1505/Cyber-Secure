@@ -1,13 +1,29 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
 const SECURITY_REFRESH_KEY = 'cyber-secure:last-refresh'
 
+async function toRequestError(response) {
+  let detail = ''
+
+  try {
+    const payload = await response.json()
+    if (typeof payload?.detail === 'string' && payload.detail.trim()) {
+      detail = payload.detail.trim()
+    }
+  } catch {
+    // Fall back to status-only message when the response body is not JSON.
+  }
+
+  const statusMessage = `Request failed with status ${response.status}`
+  return new Error(detail ? `${statusMessage}: ${detail}` : statusMessage)
+}
+
 async function apiGet(path) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     cache: 'no-store',
   })
 
   if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`)
+    throw await toRequestError(response)
   }
 
   return response.json()
@@ -23,7 +39,7 @@ async function apiPost(path, body) {
   })
 
   if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`)
+    throw await toRequestError(response)
   }
 
   return response.json()
@@ -39,7 +55,7 @@ async function apiPatch(path, body) {
   })
 
   if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`)
+    throw await toRequestError(response)
   }
 
   return response.json()
@@ -51,7 +67,7 @@ async function apiDelete(path) {
   })
 
   if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`)
+    throw await toRequestError(response)
   }
 
   return response.json()
@@ -304,6 +320,36 @@ export async function createEvent(payload) {
 
   if (!response || response.status !== 'success' || !response.data) {
     throw new Error('Invalid create event response format')
+  }
+
+  return response
+}
+
+export async function createSimulatedEvent(payload) {
+  const response = await apiPost('/api/events', payload)
+
+  if (!response || response.status !== 'success' || !response.data) {
+    throw new Error('Invalid simulate event response format')
+  }
+
+  return response
+}
+
+export async function inferCameraIntelligence(payload) {
+  const response = await apiPost('/api/camera/intelligence/infer', payload)
+
+  if (!response || !response.image_path || !Array.isArray(response.detections)) {
+    throw new Error('Invalid camera intelligence inference response format')
+  }
+
+  return response
+}
+
+export async function inferAndForwardCameraIntelligence(payload) {
+  const response = await apiPost('/api/camera/intelligence/infer-and-forward', payload)
+
+  if (!response || !response.inference || typeof response.forwarded !== 'boolean') {
+    throw new Error('Invalid camera intelligence infer-and-forward response format')
   }
 
   return response

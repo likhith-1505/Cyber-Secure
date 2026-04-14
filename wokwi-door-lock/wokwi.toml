@@ -1,0 +1,7 @@
+[wokwi]
+version = 1
+firmware = "build/wokwi-door-lock.ino.bin"
+elf = "build/wokwi-door-lock.ino.elf"
+
+[net]
+gateway = "ws://localhost:9011"

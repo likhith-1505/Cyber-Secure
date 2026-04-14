@@ -9,6 +9,7 @@ import IntegrationsPage from './pages/IntegrationsPage'
 import MonitoringPage from './pages/MonitoringPage'
 import SettingsPage from './pages/SettingsPage'
 import AboutPage from './pages/AboutPage'
+import CameraIntelligencePage from './pages/CameraIntelligencePage'
 import LoginPage from './pages/LoginPage'
 import { isAuthenticated } from './services/auth'
 
@@ -41,6 +42,7 @@ function App() {
         <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/monitoring" element={<MonitoringPage />} />
         <Route path="/integrations" element={<IntegrationsPage />} />
+        <Route path="/camera-intelligence" element={<CameraIntelligencePage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/about" element={<AboutPage />} />
         </Route>

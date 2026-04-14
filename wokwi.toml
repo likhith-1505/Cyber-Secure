@@ -1,0 +1,7 @@
+[wokwi]
+version = 1
+firmware = "wokwi/build/wokwi.ino.bin"
+elf = "wokwi/build/wokwi.ino.elf"
+
+[net]
+gateway = "ws://localhost:9011"

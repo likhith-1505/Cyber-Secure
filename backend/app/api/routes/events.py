@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -22,6 +23,50 @@ from app.services import (
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+_LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
+_SIMULATED_EVENT_DEVICE_PROFILES: dict[str, dict[str, str]] = {
+    "motion_detected": {
+        "device_id": "ESP32-PIR-001",
+        "default_severity": "Medium",
+        "default_action": "Motion event queued for operator review",
+        "default_location": "Garage",
+    },
+    "unknown_device_attempt": {
+        "device_id": "GATEWAY-001",
+        "default_severity": "High",
+        "default_action": "Unauthorized device handshake blocked",
+        "default_location": "Network Segment A",
+    },
+    "lock_access_denied": {
+        "device_id": "FRONT-DOOR-LOCK-001",
+        "default_severity": "Medium",
+        "default_action": "Lock denial pattern flagged for review",
+        "default_location": "Front Door",
+    },
+    "camera_human_detected": {
+        "device_id": "CAM-LIVING-001",
+        "default_severity": "High",
+        "default_action": "Human detection snapshot escalated",
+        "default_location": "Front Door",
+    },
+}
+
+
+class SimulatedEventCreate(BaseModel):
+    event_type: str = Field(..., min_length=2, max_length=64)
+    source_device: str | None = Field(default=None, min_length=2, max_length=120)
+    source_type: str | None = Field(default=None, min_length=2, max_length=64)
+    sensor_type: str | None = Field(default=None, min_length=2, max_length=64)
+    timestamp: datetime | None = None
+    severity: str | None = Field(default=None, min_length=2, max_length=32)
+    action_taken: str | None = Field(default=None, min_length=2, max_length=255)
+    room_location: str | None = Field(default=None, min_length=2, max_length=120)
+    battery_level: int | None = Field(default=None, ge=0, le=100)
+    signal_strength: int | None = Field(default=None, ge=0, le=100)
+    network_status: str | None = Field(default=None, min_length=2, max_length=32)
+    image_url: str | None = Field(default=None, max_length=500)
+    capture_reference: str | None = Field(default=None, max_length=255)
 
 
 def infer_source_type(source_device: str) -> str:
@@ -74,6 +119,17 @@ def _resolve_event_source(payload: EventCreate, db: Session) -> tuple[str, str, 
     raise HTTPException(
         status_code=422,
         detail="Provide device_id, device_name, or source_device",
+    )
+
+
+def _ensure_loopback_request(request: Request) -> None:
+    client_host = (request.client.host if request.client and request.client.host else "").strip().lower()
+    if client_host in _LOOPBACK_HOSTS:
+        return
+
+    raise HTTPException(
+        status_code=403,
+        detail="Simulated events are only allowed from localhost",
     )
 
 
@@ -298,3 +354,69 @@ def create_event(
             "capture_reference": payload.capture_reference,
         },
     }
+
+
+@router.post("/events/simulate")
+def simulate_event(
+    payload: SimulatedEventCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    _ensure_loopback_request(request)
+
+    canonical_event_type = normalize_event_type(payload.event_type)
+    profile = _SIMULATED_EVENT_DEVICE_PROFILES.get(canonical_event_type)
+    if profile is None:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Unsupported simulated event type. Supported values: "
+                "motion_detected, unknown_device_attempt, lock_access_denied, camera_human_detected"
+            ),
+        )
+
+    trusted_device = db.query(Device).filter(Device.device_id == profile["device_id"]).first()
+    if trusted_device is None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Trusted device profile missing for {canonical_event_type}. "
+                "Run seed_trusted_devices.py and retry."
+            ),
+        )
+
+    if not trusted_device.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Trusted device is inactive: {trusted_device.device_id}",
+        )
+
+    if not trusted_device.is_trusted or not trusted_device.api_key:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Trusted device credentials are not configured for {trusted_device.device_id}. "
+                "Run seed_trusted_devices.py and retry."
+            ),
+        )
+
+    event_payload = EventCreate(
+        event_type=canonical_event_type,
+        source_device=(payload.source_device or trusted_device.name),
+        device_id=trusted_device.device_id,
+        device_name=trusted_device.name,
+        source_type=payload.source_type,
+        sensor_type=payload.sensor_type,
+        timestamp=payload.timestamp,
+        severity=(payload.severity or profile["default_severity"]),
+        action_taken=(payload.action_taken or profile["default_action"]),
+        room_location=(payload.room_location or profile["default_location"]),
+        battery_level=payload.battery_level,
+        signal_strength=payload.signal_strength,
+        network_status=payload.network_status,
+        image_url=payload.image_url,
+        capture_reference=payload.capture_reference,
+        api_key=trusted_device.api_key,
+    )
+
+    return create_event(event_payload, request, db)

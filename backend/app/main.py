@@ -1,5 +1,8 @@
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.router import api_router
 from app.services import check_elasticsearch_health, get_pipeline_info
@@ -26,6 +29,14 @@ app.add_middleware(
 )
 
 app.include_router(api_router)
+
+camera_output_dir = Path(__file__).resolve().parents[1] / "camera_intelligence_output"
+camera_output_dir.mkdir(parents=True, exist_ok=True)
+app.mount(
+    "/camera-intelligence-output",
+    StaticFiles(directory=str(camera_output_dir)),
+    name="camera_intelligence_output",
+)
 
 
 @app.on_event("startup")

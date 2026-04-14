@@ -26,32 +26,39 @@ import {
   YAxis,
 } from 'recharts'
 import { useNavigate } from 'react-router-dom'
-import { createEvent, fetchDashboard, notifySecurityDataChanged, subscribeSecurityDataChanged } from '../services/api'
+import { createSimulatedEvent, fetchDashboard, notifySecurityDataChanged, subscribeSecurityDataChanged } from '../services/api'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { getAlertSeverityBadgeClasses, getAlertStatusBadgeClasses } from '../utils/alertStyles'
 import { formatToIST } from '../utils/timeFormat'
 
+const DASHBOARD_SIM_DEVICE = {
+  device_id: 'ESP32-PIR-001',
+  device_name: 'Garage PIR Sensor',
+  source_device: 'Garage PIR Sensor',
+  source_type: 'Sensor',
+  sensor_type: 'PIR',
+}
+
+const DASHBOARD_SIM_API_KEY =
+  import.meta.env.VITE_PIR_API_KEY || '43zQHXeLHHKQsA069TOBOtTrMwzc29f8uBBbxjXHfLs'
+
 const simulatedEventTemplates = {
   motion_detected: {
-    source_device: 'Garage Motion Sensor',
     severity: 'Medium',
     action_taken: 'Motion event queued for operator review',
     room_location: 'Garage',
   },
   unknown_device_attempt: {
-    source_device: 'Home Security Gateway',
     severity: 'High',
     action_taken: 'Unauthorized device handshake blocked',
     room_location: 'Network Segment A',
   },
   lock_access_denied: {
-    source_device: 'Main Door Smart Lock',
     severity: 'Medium',
     action_taken: 'Lock denial pattern flagged for review',
     room_location: 'Front Door',
   },
   camera_human_detected: {
-    source_device: 'Front Door Camera',
     severity: 'High',
     action_taken: 'Human detection snapshot escalated',
     room_location: 'Front Door',
@@ -285,9 +292,15 @@ function DashboardPage() {
     setSimulateError('')
 
     try {
-      const response = await createEvent({
+      if (!DASHBOARD_SIM_API_KEY || DASHBOARD_SIM_API_KEY.startsWith('USE_')) {
+        throw new Error('Dashboard simulate API key is missing. Set VITE_PIR_API_KEY to a valid seeded key.')
+      }
+
+      const response = await createSimulatedEvent({
+        ...DASHBOARD_SIM_DEVICE,
         event_type: selectedEventType,
         ...template,
+        api_key: DASHBOARD_SIM_API_KEY,
       })
 
       const generatedAlerts = Number(response.generated_alerts ?? 0)
@@ -299,8 +312,8 @@ function DashboardPage() {
       setSimulateMessage(message)
       notifySecurityDataChanged()
       window.dispatchEvent(new CustomEvent('security-event-created'))
-    } catch {
-      setSimulateError('Unable to simulate event. Please try again.')
+    } catch (error) {
+      setSimulateError(error?.message || 'Unable to simulate event. Please try again.')
     } finally {
       setIsSimulating(false)
     }

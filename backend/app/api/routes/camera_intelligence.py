@@ -1,4 +1,7 @@
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.api.routes.events import create_event
@@ -14,6 +17,15 @@ from app.services.camera_intelligence import infer_image
 from app.services import INFER_FORWARD_LIMIT, enforce_rate_limit
 
 router = APIRouter()
+
+
+@router.get("/camera/intelligence/view")
+def view_camera_image(image_path: str) -> FileResponse:
+    resolved_path = Path(image_path).expanduser().resolve()
+    if not resolved_path.exists() or not resolved_path.is_file():
+        raise HTTPException(status_code=404, detail=f"Image not found: {resolved_path}")
+
+    return FileResponse(path=str(resolved_path))
 
 
 @router.post("/camera/intelligence/infer", response_model=CameraInferenceResult)
