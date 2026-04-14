@@ -11,6 +11,7 @@ from app.api.routes.events import router as events_router
 from app.api.routes.integrations import router as integrations_router
 from app.api.routes.logs import router as logs_router
 from app.api.routes.monitoring import router as monitoring_router
+from app.api.routes.network_threats import router as network_threats_router
 from app.api.routes.notifications import router as notifications_router
 from app.api.routes.reports import router as reports_router
 from app.api.routes.search import router as search_router
@@ -28,6 +29,7 @@ api_router.include_router(analytics_router)
 api_router.include_router(camera_intelligence_router)
 api_router.include_router(search_router)
 api_router.include_router(monitoring_router)
+api_router.include_router(network_threats_router)
 api_router.include_router(notifications_router)
 api_router.include_router(reports_router)
 api_router.include_router(integrations_router)

@@ -9,6 +9,7 @@ import EmployeeDirectoryPage from './pages/EmployeeDirectoryPage'
 import EventLogsPage from './pages/EventLogsPage'
 import IntegrationsPage from './pages/IntegrationsPage'
 import MonitoringPage from './pages/MonitoringPage'
+import NetworkThreatMonitorPage from './pages/NetworkThreatMonitorPage'
 import SettingsPage from './pages/SettingsPage'
 import AboutPage from './pages/AboutPage'
 import CameraIntelligencePage from './pages/CameraIntelligencePage'
@@ -45,6 +46,7 @@ function App() {
         <Route path="/event-logs" element={<EventLogsPage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/monitoring" element={<MonitoringPage />} />
+        <Route path="/network-threat-monitor" element={<NetworkThreatMonitorPage />} />
         <Route path="/integrations" element={<IntegrationsPage />} />
         <Route path="/camera-intelligence" element={<CameraIntelligencePage />} />
         <Route path="/settings" element={<SettingsPage />} />

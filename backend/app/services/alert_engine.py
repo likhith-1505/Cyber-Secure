@@ -91,6 +91,26 @@ def generate_alerts_for_event(
             )
         )
 
+    if event_type == "repeated_auth_failure":
+        generated.append(
+            _build_alert(
+                event,
+                title="Repeated authentication failures detected",
+                severity="Warning",
+                status="Investigating",
+            )
+        )
+
+    if event_type == "device_quarantined":
+        generated.append(
+            _build_alert(
+                event,
+                title="Device temporarily quarantined after auth failures",
+                severity="Critical",
+                status="Investigating",
+            )
+        )
+
     if event_type == "lock_access_denied":
         generated.append(
             _build_alert(

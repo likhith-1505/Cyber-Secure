@@ -4,7 +4,7 @@ from app.db.base import Base
 from app.db.session import engine
 
 # Import models so SQLAlchemy metadata is populated before create_all.
-from app.models import Alert, Device, EmployeeRecord, Event, EventTelemetry, SystemSetting  # noqa: F401
+from app.models import Alert, AuthFailureAttempt, Device, EmployeeRecord, Event, EventTelemetry, SystemSetting  # noqa: F401
 
 
 def init_db() -> None:

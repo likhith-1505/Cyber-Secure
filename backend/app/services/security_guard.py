@@ -112,6 +112,23 @@ def record_auth_success(identifier: str | None) -> None:
         _quarantine_until.pop(identifier, None)
 
 
+def get_quarantine_snapshot() -> list[dict[str, object]]:
+    now = time()
+    with _lock:
+        _clean_quarantine(now)
+        snapshot: list[dict[str, object]] = []
+        for identifier, until in _quarantine_until.items():
+            snapshot.append(
+                {
+                    "identifier": identifier,
+                    "seconds_remaining": max(1, int(until - now)),
+                }
+            )
+
+    snapshot.sort(key=lambda item: int(item["seconds_remaining"]), reverse=True)
+    return snapshot
+
+
 def reset_security_runtime_state() -> None:
     with _lock:
         _rate_limit_windows.clear()

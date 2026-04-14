@@ -9,6 +9,8 @@ _ALIAS_TO_CANONICAL = {
     "unauthorized_device_attempt": "unknown_device_attempt",
     "unauthorized_handshake": "unknown_device_attempt",
     "rogue_device_attempt": "unknown_device_attempt",
+    "repeated_auth_failure": "repeated_auth_failure",
+    "device_quarantined": "device_quarantined",
     "motion_detected": "motion_detected",
     "motion": "motion_detected",
     "pir_motion": "motion_detected",

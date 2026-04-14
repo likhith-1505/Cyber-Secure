@@ -144,6 +144,16 @@ export async function fetchMonitoring() {
   return payload.data
 }
 
+export async function fetchNetworkThreatMonitor() {
+  const payload = await apiGet('/api/network-threats')
+
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid network threat monitor response format')
+  }
+
+  return payload.data
+}
+
 export async function fetchElasticHealth() {
   const payload = await apiGet('/api/monitoring/elastic-health')
 

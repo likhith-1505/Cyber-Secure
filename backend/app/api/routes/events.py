@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.models import Device, Event, EventTelemetry, SystemSetting
+from app.models import AuthFailureAttempt, Device, Event, EventTelemetry, SystemSetting
 from app.schemas import EventCreate
 from app.services.device_health import update_device_heartbeat
 from app.services.camera_intelligence import infer_image
@@ -202,6 +202,119 @@ def _run_auto_camera_dl(
     }
 
 
+def _record_network_auth_failure(
+    *,
+    db: Session,
+    payload: EventCreate,
+    identifier: str,
+    reason: str,
+    auto_block_enabled: bool,
+    preferred_device_id: str | None,
+    preferred_source_name: str | None,
+) -> dict[str, object]:
+    failure_meta = record_auth_failure(
+        identifier,
+        reason=reason,
+        auto_block_enabled=auto_block_enabled,
+    )
+
+    failure_count = int(failure_meta.get("failure_count") or 0)
+    quarantined = bool(failure_meta.get("quarantined", False))
+
+    source_name = (
+        preferred_source_name
+        or payload.source_device
+        or payload.device_name
+        or payload.device_id
+        or identifier
+    )
+    source_type = payload.source_type or infer_source_type(source_name)
+
+    event_type = "unknown_device_attempt"
+    if quarantined:
+        event_type = "device_quarantined"
+    elif failure_count >= 2:
+        event_type = "repeated_auth_failure"
+
+    event_time = datetime.now(timezone.utc)
+    action_taken = (
+        f"Auth failure reason={reason}; attempts_in_window={failure_count}; "
+        f"quarantined={'yes' if quarantined else 'no'}"
+    )
+    severity = "Critical" if quarantined else "High" if failure_count >= 2 else "Medium"
+
+    event = Event(
+        event_id=f"LOG-{uuid4().hex[:8].upper()}",
+        event_type=event_type,
+        source=source_name,
+        source_type=source_type,
+        timestamp=event_time,
+        severity=severity,
+        action_taken=action_taken,
+        location=payload.room_location or "Network Segment A",
+        pipeline_status="Pending",
+    )
+    db.add(event)
+    db.flush()
+
+    telemetry_payload: dict[str, object] = {
+        "device_id": preferred_device_id or payload.device_id,
+        "device_name": payload.device_name or source_name,
+        "source_type": source_type,
+        "sensor_type": payload.sensor_type or "Network",
+        "network_status": payload.network_status or "unstable",
+        "capture_reference": f"auth_failure:{reason}",
+    }
+    generate_alerts_for_event(db, event, telemetry=telemetry_payload)
+
+    telemetry_record = EventTelemetry(
+        event_id=event.event_id,
+        device_id=preferred_device_id or payload.device_id,
+        device_name=payload.device_name or source_name,
+        source_type=source_type,
+        sensor_type=payload.sensor_type or "Network",
+        battery_level=payload.battery_level,
+        signal_strength=payload.signal_strength,
+        network_status=payload.network_status,
+        image_url=payload.image_url,
+        capture_reference=f"auth_failure:{reason}",
+    )
+    db.add(telemetry_record)
+
+    attempt_log = AuthFailureAttempt(
+        source_identifier=identifier,
+        device_id=preferred_device_id or payload.device_id,
+        source_device=source_name,
+        reason=reason,
+        failure_count=failure_count,
+        quarantined=quarantined,
+    )
+    db.add(attempt_log)
+
+    db.commit()
+    db.refresh(event)
+
+    indexing_result = index_event_to_elasticsearch(event, telemetry=telemetry_payload)
+    indexed_ok = bool(indexing_result.get("indexed", False))
+    event.pipeline_status = "Indexed" if indexed_ok else "Failed"
+    db.commit()
+
+    logger.warning(
+        "Network auth security event recorded identifier=%s reason=%s failure_count=%s event_type=%s quarantined=%s",
+        identifier,
+        reason,
+        failure_count,
+        event_type,
+        quarantined,
+    )
+
+    return {
+        "failure_count": failure_count,
+        "quarantined": quarantined,
+        "event_type": event_type,
+    }
+
+
 def _authenticate_device(payload: EventCreate, db: Session) -> Device | None:
     """
     Authenticate device by checking trusted device registry.
@@ -222,6 +335,15 @@ def _authenticate_device(payload: EventCreate, db: Session) -> Device | None:
     if not quarantined and device_id:
         quarantined, retry_after = is_quarantined(device_id.strip())
     if quarantined and auto_block_enabled:
+        _record_network_auth_failure(
+            db=db,
+            payload=payload,
+            identifier=source_identifier,
+            reason="quarantined_source",
+            auto_block_enabled=auto_block_enabled,
+            preferred_device_id=device_id.strip() if device_id else None,
+            preferred_source_name=source_identifier,
+        )
         logger.warning(
             "Authentication blocked: source '%s' is temporarily quarantined (%ss remaining)",
             source_identifier,
@@ -244,13 +366,15 @@ def _authenticate_device(payload: EventCreate, db: Session) -> Device | None:
     # Device not found in registry
     if lookup_device is None:
         identifier = source_identifier
-        record_auth_failure(identifier, reason="unknown_device", auto_block_enabled=auto_block_enabled)
-        if device_id:
-            record_auth_failure(
-                device_id.strip(),
-                reason="unknown_device",
-                auto_block_enabled=auto_block_enabled,
-            )
+        _record_network_auth_failure(
+            db=db,
+            payload=payload,
+            identifier=identifier,
+            reason="unknown_device",
+            auto_block_enabled=auto_block_enabled,
+            preferred_device_id=device_id.strip() if device_id else None,
+            preferred_source_name=source_identifier,
+        )
         logger.warning(f"Authentication failed: Unknown device '{identifier}'")
         raise HTTPException(
             status_code=401,
@@ -259,6 +383,15 @@ def _authenticate_device(payload: EventCreate, db: Session) -> Device | None:
 
     quarantined, retry_after = is_quarantined(lookup_device.device_id)
     if quarantined and auto_block_enabled:
+        _record_network_auth_failure(
+            db=db,
+            payload=payload,
+            identifier=lookup_device.device_id,
+            reason="quarantined_device",
+            auto_block_enabled=auto_block_enabled,
+            preferred_device_id=lookup_device.device_id,
+            preferred_source_name=lookup_device.name,
+        )
         logger.warning(
             "Authentication blocked: device '%s' is temporarily quarantined (%ss remaining)",
             lookup_device.device_id,
@@ -271,10 +404,14 @@ def _authenticate_device(payload: EventCreate, db: Session) -> Device | None:
 
     # Device not active
     if not lookup_device.is_active:
-        record_auth_failure(
-            lookup_device.device_id,
+        _record_network_auth_failure(
+            db=db,
+            payload=payload,
+            identifier=lookup_device.device_id,
             reason="inactive_device",
             auto_block_enabled=auto_block_enabled,
+            preferred_device_id=lookup_device.device_id,
+            preferred_source_name=lookup_device.name,
         )
         logger.warning(f"Authentication failed: Device '{lookup_device.device_id}' not active")
         raise HTTPException(
@@ -285,10 +422,14 @@ def _authenticate_device(payload: EventCreate, db: Session) -> Device | None:
     # Check if device is trusted (requires API key validation)
     if lookup_device.is_trusted and lookup_device.api_key:
         if not api_key or api_key != lookup_device.api_key:
-            record_auth_failure(
-                lookup_device.device_id,
+            _record_network_auth_failure(
+                db=db,
+                payload=payload,
+                identifier=lookup_device.device_id,
                 reason="invalid_api_key",
                 auto_block_enabled=auto_block_enabled,
+                preferred_device_id=lookup_device.device_id,
+                preferred_source_name=lookup_device.name,
             )
             logger.warning(f"Authentication failed: Invalid API key for device '{lookup_device.device_id}'")
             raise HTTPException(
