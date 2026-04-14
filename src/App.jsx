@@ -4,6 +4,7 @@ import AnalyticsPage from './pages/AnalyticsPage'
 import AlertsPage from './pages/AlertsPage'
 import DashboardPage from './pages/DashboardPage'
 import DevicesPage from './pages/DevicesPage'
+import DemoModePage from './pages/DemoModePage'
 import EmployeeDirectoryPage from './pages/EmployeeDirectoryPage'
 import EventLogsPage from './pages/EventLogsPage'
 import IntegrationsPage from './pages/IntegrationsPage'
@@ -37,6 +38,7 @@ function App() {
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
         <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/demo-mode" element={<DemoModePage />} />
         <Route path="/devices" element={<DevicesPage />} />
         <Route path="/employee-directory" element={<EmployeeDirectoryPage />} />
         <Route path="/alerts" element={<AlertsPage />} />

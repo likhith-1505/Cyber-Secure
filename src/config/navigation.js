@@ -4,6 +4,7 @@ import {
   Cable,
   Camera,
   Database,
+  FlaskConical,
   IdCard,
   LayoutDashboard,
   Radar,
@@ -15,6 +16,7 @@ import {
 
 export const navigationItems = [
   { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+  { label: 'Demo Mode', path: '/demo-mode', icon: FlaskConical },
   { label: 'Devices', path: '/devices', icon: Smartphone },
   { label: 'Employee Directory', path: '/employee-directory', icon: IdCard },
   { label: 'Alerts', path: '/alerts', icon: BellRing },

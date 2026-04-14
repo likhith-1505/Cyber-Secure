@@ -10,6 +10,7 @@ import {
   Radar,
   RefreshCw,
   Shield,
+  SquareArrowOutUpRight,
   Wifi,
 } from 'lucide-react'
 import {
@@ -413,6 +414,15 @@ function DashboardPage() {
           <p className="mt-1 text-sm text-slate-400">Real-time security monitoring and analytics</p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.open('/demo-mode', '_blank', 'noopener,noreferrer')}
+            className="inline-flex items-center gap-2 rounded-xl border border-violet-500/40 bg-violet-500/10 px-3 py-2 text-sm text-violet-200 transition hover:bg-violet-500/20"
+            title="Open Demo Mode in a new tab"
+          >
+            <SquareArrowOutUpRight size={14} />
+            Demo Mode
+          </button>
           <button
             type="button"
             onClick={handleManualRefresh}
