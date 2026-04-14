@@ -26,7 +26,7 @@ import {
   YAxis,
 } from 'recharts'
 import { useNavigate } from 'react-router-dom'
-import { createSimulatedEvent, fetchDashboard, notifySecurityDataChanged, subscribeSecurityDataChanged } from '../services/api'
+import { API_BASE_URL, createSimulatedEvent, fetchDashboard, notifySecurityDataChanged, subscribeSecurityDataChanged } from '../services/api'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { getAlertSeverityBadgeClasses, getAlertStatusBadgeClasses } from '../utils/alertStyles'
 import { formatToIST } from '../utils/timeFormat'
@@ -63,6 +63,23 @@ const simulatedEventTemplates = {
     action_taken: 'Human detection snapshot escalated',
     room_location: 'Front Door',
   },
+}
+
+function resolveEvidenceImageUrl(path) {
+  const raw = String(path || '').trim()
+  if (!raw) {
+    return ''
+  }
+  if (raw.startsWith('http://') || raw.startsWith('https://')) {
+    return raw
+  }
+  if (raw.startsWith('/camera-intelligence-output/')) {
+    return `${API_BASE_URL}${raw}`
+  }
+  if (raw.startsWith('/')) {
+    return `${API_BASE_URL}/api/camera/intelligence/view?image_path=${encodeURIComponent(raw)}`
+  }
+  return `${API_BASE_URL}/api/camera/intelligence/view?image_path=${encodeURIComponent(raw)}`
 }
 
 function buildDashboardViewModel(data) {
@@ -165,6 +182,7 @@ function buildDashboardViewModel(data) {
     : []
 
   const kibanaStatusNote = data?.kibanaStatusNote ?? null
+  const lastCapturedEvidence = data?.lastCapturedEvidence ?? null
 
   return {
     totalDevices,
@@ -179,6 +197,7 @@ function buildDashboardViewModel(data) {
     elasticsearchPipeline,
     kibanaSnapshot,
     kibanaStatusNote,
+    lastCapturedEvidence,
   }
 }
 
@@ -443,6 +462,55 @@ function DashboardPage() {
           <p className="mt-3 text-sm text-emerald-300">{simulateMessage}</p>
         ) : null}
         {simulateError ? <p className="mt-3 text-sm text-rose-300">{simulateError}</p> : null}
+      </SectionCard>
+
+      <SectionCard
+        title="Last Captured Evidence"
+        subtitle="Latest camera-related event with visual evidence"
+      >
+        {viewModel.lastCapturedEvidence ? (
+          <div className="grid gap-4 md:grid-cols-[220px_1fr]">
+            <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-950/70">
+              {resolveEvidenceImageUrl(viewModel.lastCapturedEvidence.evidence_image_path) ? (
+                <img
+                  src={resolveEvidenceImageUrl(viewModel.lastCapturedEvidence.evidence_image_path)}
+                  alt="Last captured evidence"
+                  className="h-44 w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-44 items-center justify-center text-sm text-slate-500">
+                  Evidence image unavailable
+                </div>
+              )}
+            </div>
+            <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm font-semibold text-slate-100">{viewModel.lastCapturedEvidence.event_type}</p>
+                <span className={[
+                  'rounded-full border px-2 py-0.5 text-xs',
+                  getAlertSeverityBadgeClasses(viewModel.lastCapturedEvidence.severity),
+                ].join(' ')}>
+                  {viewModel.lastCapturedEvidence.severity}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400">Event ID: {viewModel.lastCapturedEvidence.event_id}</p>
+              <p className="text-sm text-slate-300">Timestamp: {formatToIST(viewModel.lastCapturedEvidence.timestamp)}</p>
+              <p className="text-sm text-slate-300">Location: {viewModel.lastCapturedEvidence.location || 'Unknown'}</p>
+              <button
+                type="button"
+                onClick={() => navigate(`/event-logs?event=${encodeURIComponent(viewModel.lastCapturedEvidence.event_id)}`)}
+                className="mt-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-1.5 text-xs text-violet-200 transition hover:bg-violet-500/20"
+              >
+                Open in Event Logs
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-6 text-center">
+            <p className="text-sm text-slate-300">No camera evidence captured yet.</p>
+            <p className="mt-1 text-xs text-slate-500">Run Camera Intelligence infer-and-forward to populate evidence.</p>
+          </div>
+        )}
       </SectionCard>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">

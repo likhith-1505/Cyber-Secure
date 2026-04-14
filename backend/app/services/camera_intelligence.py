@@ -92,8 +92,13 @@ def infer_image(image_path: str, confidence_threshold: float = 0.35) -> CameraIn
                 }
             )
 
-    payload = build_event_payload(detections=detections, source_image=str(resolved_path))
     annotated_image_path = _save_annotated_image(results=results, source_path=resolved_path)
+    payload = build_event_payload(
+        detections=detections,
+        source_image=str(resolved_path),
+        annotated_image_path=annotated_image_path,
+        highest_confidence=round(highest_confidence, 4) if detections else None,
+    )
 
     return CameraInferenceResult(
         image_path=str(resolved_path),
@@ -106,7 +111,12 @@ def infer_image(image_path: str, confidence_threshold: float = 0.35) -> CameraIn
     )
 
 
-def build_event_payload(detections: list[dict[str, object]], source_image: str) -> dict[str, object]:
+def build_event_payload(
+    detections: list[dict[str, object]],
+    source_image: str,
+    annotated_image_path: str | None = None,
+    highest_confidence: float | None = None,
+) -> dict[str, object]:
     event_type = None
     detection_labels = [str(item.get("label", "")).lower() for item in detections]
 
@@ -135,5 +145,8 @@ def build_event_payload(detections: list[dict[str, object]], source_image: str) 
         "room_location": "Unknown",
         "action_taken": action_taken,
         "image_url": source_image,
-        "capture_reference": source_image,
+        "capture_reference": annotated_image_path or source_image,
+        "annotated_image_path": annotated_image_path,
+        "detection_details": detections,
+        "highest_confidence": highest_confidence,
     }

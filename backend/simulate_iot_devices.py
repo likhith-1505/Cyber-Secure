@@ -37,6 +37,11 @@ REQUIRED_KEY_ENV_VARS = [
     "GATEWAY_API_KEY",
 ]
 
+DEFAULT_CAMERA_IMAGE_PATH = os.environ.get(
+    "SIM_CAMERA_IMAGE_PATH",
+    "/home/arc/Documents/Important/HomeIntrusion-Detection/backend/test_images/bus.jpg",
+)
+
 
 @dataclass
 class SimDevice:
@@ -88,6 +93,11 @@ class SimDevice:
         # Add API key if present (required for trusted devices)
         if self.api_key:
             payload["api_key"] = self.api_key
+
+        # Provide a local image reference so camera events can trigger automatic DL inference.
+        if self.source_type.strip().lower() == "camera":
+            payload["image_url"] = DEFAULT_CAMERA_IMAGE_PATH
+            payload["capture_reference"] = DEFAULT_CAMERA_IMAGE_PATH
 
         return payload
 

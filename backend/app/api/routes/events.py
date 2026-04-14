@@ -1,4 +1,6 @@
 import logging
+import json
+from pathlib import Path
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -10,6 +12,7 @@ from app.db.session import get_db
 from app.models import Device, Event, EventTelemetry, SystemSetting
 from app.schemas import EventCreate
 from app.services.device_health import update_device_heartbeat
+from app.services.camera_intelligence import infer_image
 from app.services import (
     EVENTS_LIMIT,
     enforce_rate_limit,
@@ -131,6 +134,72 @@ def _ensure_loopback_request(request: Request) -> None:
         status_code=403,
         detail="Simulated events are only allowed from localhost",
     )
+
+
+def _is_camera_related_event(event_type: str, source_type: str, source_name: str) -> bool:
+    normalized_event = normalize_event_type(event_type)
+    source_type_hint = (source_type or "").strip().lower()
+    source_name_hint = (source_name or "").strip().lower()
+
+    return (
+        normalized_event.startswith("camera_")
+        or "camera" in source_type_hint
+        or "camera" in source_name_hint
+    )
+
+
+def _resolve_local_image_path(image_reference: str | None) -> str | None:
+    raw = (image_reference or "").strip()
+    if not raw:
+        return None
+    lowered = raw.lower()
+    if lowered.startswith("http://") or lowered.startswith("https://"):
+        return None
+    if raw.startswith("/camera-intelligence-output/"):
+        return None
+
+    candidate = Path(raw).expanduser().resolve()
+    if not candidate.exists() or not candidate.is_file():
+        return None
+
+    return str(candidate)
+
+
+def _run_auto_camera_dl(
+    *,
+    event_type: str,
+    source_type: str,
+    source_name: str,
+    image_reference: str | None,
+) -> dict[str, object] | None:
+    if not _is_camera_related_event(event_type, source_type, source_name):
+        return None
+
+    image_path = _resolve_local_image_path(image_reference)
+    if image_path is None:
+        return None
+
+    try:
+        inference = infer_image(image_path=image_path)
+    except Exception as exc:
+        logger.warning("Auto camera DL inference skipped due to processing error: %s", exc)
+        return None
+
+    mapped_event_type = None
+    why_flagged = "No security-relevant objects detected by automatic camera intelligence"
+    if inference.event_payload is not None:
+        mapped_event_type = str(inference.event_payload.get("event_type") or "") or None
+        why_flagged = str(inference.event_payload.get("action_taken") or why_flagged)
+
+    return {
+        "source_image_path": image_path,
+        "annotated_image_path": inference.annotated_image_path,
+        "detection_details": inference.detections,
+        "detection_count": int(inference.detection_count or 0),
+        "highest_confidence": inference.highest_confidence,
+        "mapped_event_type": mapped_event_type,
+        "why_flagged": why_flagged,
+    }
 
 
 def _authenticate_device(payload: EventCreate, db: Session) -> Device | None:
@@ -264,6 +333,25 @@ def create_event(
     source_name, source_type, resolved_device_id = _resolve_event_source(payload, db)
     canonical_event_type = normalize_event_type(payload.event_type)
     action_taken = payload.action_taken or "Telemetry event ingested"
+    event_severity = payload.severity
+
+    auto_camera_dl = _run_auto_camera_dl(
+        event_type=canonical_event_type,
+        source_type=payload.source_type or source_type,
+        source_name=payload.source_device or payload.device_name or source_name,
+        image_reference=payload.image_url or payload.capture_reference,
+    )
+    if auto_camera_dl is not None:
+        mapped = str(auto_camera_dl.get("mapped_event_type") or "").strip()
+        if mapped == "camera_human_detected" and canonical_event_type != "camera_human_detected":
+            canonical_event_type = "camera_human_detected"
+        elif mapped and canonical_event_type.startswith("camera_"):
+            canonical_event_type = normalize_event_type(mapped)
+
+        if mapped == "camera_human_detected" and event_severity in {"Low", "Medium"}:
+            event_severity = "High"
+
+        action_taken = str(auto_camera_dl.get("why_flagged") or action_taken)
 
     telemetry_payload: dict[str, object] = {
         "device_id": payload.device_id or resolved_device_id,
@@ -275,7 +363,16 @@ def create_event(
         "network_status": payload.network_status,
         "image_url": payload.image_url,
         "capture_reference": payload.capture_reference,
+        "annotated_image_path": payload.annotated_image_path,
+        "detection_details": payload.detection_details,
+        "highest_confidence": payload.highest_confidence,
     }
+    if auto_camera_dl is not None:
+        telemetry_payload["image_url"] = str(auto_camera_dl.get("source_image_path") or telemetry_payload.get("image_url") or "") or None
+        telemetry_payload["capture_reference"] = str(auto_camera_dl.get("annotated_image_path") or telemetry_payload.get("capture_reference") or "") or None
+        telemetry_payload["annotated_image_path"] = auto_camera_dl.get("annotated_image_path")
+        telemetry_payload["detection_details"] = auto_camera_dl.get("detection_details")
+        telemetry_payload["highest_confidence"] = auto_camera_dl.get("highest_confidence")
 
     event = Event(
         event_id=f"LOG-{uuid4().hex[:8].upper()}",
@@ -283,7 +380,7 @@ def create_event(
         source=source_name,
         source_type=source_type,
         timestamp=event_time,
-        severity=payload.severity,
+        severity=event_severity,
         action_taken=action_taken,
         location=payload.room_location,
         pipeline_status="Pending",
@@ -305,6 +402,9 @@ def create_event(
         network_status=payload.network_status,
         image_url=payload.image_url,
         capture_reference=payload.capture_reference,
+        annotated_image_path=payload.annotated_image_path,
+        detection_details=(json.dumps(payload.detection_details) if payload.detection_details else None),
+        highest_confidence=payload.highest_confidence,
     )
     db.add(telemetry_record)
     db.commit()
@@ -327,6 +427,7 @@ def create_event(
     return {
         "status": "success",
         "generated_alerts": len(generated_alerts),
+        "auto_camera_dl": auto_camera_dl,
         "pipeline": {
             "sqlite_persisted": True,
             "elasticsearch_indexed": indexed_ok,
@@ -352,6 +453,9 @@ def create_event(
             "network_status": payload.network_status,
             "image_url": payload.image_url,
             "capture_reference": payload.capture_reference,
+            "annotated_image_path": payload.annotated_image_path,
+            "detection_details": payload.detection_details,
+            "highest_confidence": payload.highest_confidence,
         },
     }
 

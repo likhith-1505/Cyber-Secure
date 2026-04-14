@@ -8,6 +8,14 @@ async function toRequestError(response) {
     const payload = await response.json()
     if (typeof payload?.detail === 'string' && payload.detail.trim()) {
       detail = payload.detail.trim()
+    } else if (Array.isArray(payload?.detail) && payload.detail.length > 0) {
+      detail = payload.detail
+        .map((item) => {
+          const path = Array.isArray(item?.loc) ? item.loc.join('.') : 'request'
+          const message = typeof item?.msg === 'string' ? item.msg : 'Invalid value'
+          return `${path}: ${message}`
+        })
+        .join('; ')
     }
   } catch {
     // Fall back to status-only message when the response body is not JSON.
@@ -353,6 +361,70 @@ export async function inferAndForwardCameraIntelligence(payload) {
   }
 
   return response
+}
+
+export async function fetchLatestAutomaticCameraResult() {
+  const payload = await apiGet('/api/camera/intelligence/latest-auto')
+
+  if (!payload || payload.status !== 'success') {
+    throw new Error('Invalid latest automatic camera result response format')
+  }
+
+  return payload.data || null
+}
+
+export async function fetchEmployees() {
+  const payload = await apiGet('/api/employees')
+
+  if (!payload || payload.status !== 'success' || !Array.isArray(payload.data)) {
+    throw new Error('Invalid employees response format')
+  }
+
+  return {
+    employees: payload.data,
+    meta: payload.meta || {},
+  }
+}
+
+export async function createEmployee(payload) {
+  const response = await apiPost('/api/employees', payload)
+
+  if (!response || response.status !== 'success' || !response.data) {
+    throw new Error('Invalid create employee response format')
+  }
+
+  return response.data
+}
+
+export async function updateEmployee(recordId, payload) {
+  const response = await apiPatch(`/api/employees/${encodeURIComponent(recordId)}`, payload)
+
+  if (!response || response.status !== 'success' || !response.data) {
+    throw new Error('Invalid update employee response format')
+  }
+
+  return response.data
+}
+
+export async function deleteEmployee(recordId) {
+  const response = await apiDelete(`/api/employees/${encodeURIComponent(recordId)}`)
+
+  if (!response || response.status !== 'success' || !response.data) {
+    throw new Error('Invalid delete employee response format')
+  }
+
+  return response.data
+}
+
+export async function generateIncidentReport(eventId) {
+  const query = eventId ? `?event_id=${encodeURIComponent(eventId)}` : ''
+  const payload = await apiGet(`/api/reports/incident${query}`)
+
+  if (!payload || payload.status !== 'success' || !payload.data) {
+    throw new Error('Invalid incident report response format')
+  }
+
+  return payload.data
 }
 
 export function notifySecurityDataChanged() {

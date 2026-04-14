@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.models import Alert, Device, Event
+from app.models import Alert, Device, Event, EventTelemetry
 from app.services.device_health import compute_health_status, parse_last_seen, reconcile_device_health
 from app.services import check_elasticsearch_health, elasticsearch_summary, get_pipeline_info
 
@@ -88,6 +88,12 @@ def _is_failed_access_event(event_type: str) -> bool:
     return any(token in normalized for token in FAILED_ACCESS_EVENT_HINTS)
 
 
+def _is_camera_related_event(event: Event) -> bool:
+    event_type = _normalize_event_type(event.event_type)
+    source_type = (event.source_type or "").strip().lower()
+    return event_type.startswith("camera_") or "camera" in source_type
+
+
 def _kibana_status_display(value: str) -> str:
     normalized = (value or "").strip().lower()
     if normalized == "connected":
@@ -132,6 +138,8 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
     devices = db.query(Device).all()
     events = db.query(Event).order_by(Event.created_at.desc(), Event.id.desc()).all()
     alerts = db.query(Alert).order_by(Alert.created_at.desc(), Alert.id.desc()).all()
+    telemetry_records = db.query(EventTelemetry).all()
+    telemetry_by_event_id = {record.event_id: record for record in telemetry_records}
 
     total_devices = len(devices)
     devices_online = sum(
@@ -382,6 +390,27 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
         },
     ]
 
+    latest_camera_event = next((event for event in events if _is_camera_related_event(event)), None)
+    last_captured_evidence = None
+    if latest_camera_event is not None:
+        telemetry = telemetry_by_event_id.get(latest_camera_event.event_id)
+        evidence_image = None
+        if telemetry is not None:
+            evidence_image = telemetry.annotated_image_path or telemetry.capture_reference or telemetry.image_url
+
+        last_captured_evidence = {
+            "event_id": latest_camera_event.event_id,
+            "event_type": latest_camera_event.event_type,
+            "timestamp": _to_utc(latest_camera_event.timestamp).isoformat(timespec="seconds")
+            if _to_utc(latest_camera_event.timestamp)
+            else None,
+            "location": latest_camera_event.location,
+            "severity": _normalize_severity(latest_camera_event.severity),
+            "annotated_image_path": telemetry.annotated_image_path if telemetry else None,
+            "image_url": telemetry.image_url if telemetry else None,
+            "evidence_image_path": evidence_image,
+        }
+
     if kibana_status == "connected":
         kibana_status_note = {
             "status": "connected",
@@ -441,5 +470,6 @@ def get_dashboard(db: Session = Depends(get_db)) -> dict[str, object]:
             "elasticsearchPipeline": elasticsearch_pipeline,
             "kibanaSnapshot": kibana_snapshot,
             "kibanaStatusNote": kibana_status_note,
+            "lastCapturedEvidence": last_captured_evidence,
         },
     }

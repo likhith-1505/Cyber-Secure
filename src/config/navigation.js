@@ -4,6 +4,7 @@ import {
   Cable,
   Camera,
   Database,
+  IdCard,
   LayoutDashboard,
   Radar,
   Settings,
@@ -15,6 +16,7 @@ import {
 export const navigationItems = [
   { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
   { label: 'Devices', path: '/devices', icon: Smartphone },
+  { label: 'Employee Directory', path: '/employee-directory', icon: IdCard },
   { label: 'Alerts', path: '/alerts', icon: BellRing },
   { label: 'Event Logs', path: '/event-logs', icon: Database },
   { label: 'Analytics', path: '/analytics', icon: ActivitySquare },

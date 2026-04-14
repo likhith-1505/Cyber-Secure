@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownAZ, ArrowUpAZ, Clock, Database, Filter, RefreshCw, Search } from 'lucide-react'
-import { fetchLogs, subscribeSecurityDataChanged } from '../services/api'
+import { API_BASE_URL, fetchLogs, generateIncidentReport, subscribeSecurityDataChanged } from '../services/api'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { getAlertSeverityBadgeClasses } from '../utils/alertStyles'
 import { formatToIST } from '../utils/timeFormat'
@@ -22,7 +22,26 @@ function normalizeLogs(data) {
     actionTaken: log.action_taken,
     location: log.location,
     pipelineStatus: log.pipeline_status,
+    imageUrl: log.image_url,
+    captureReference: log.capture_reference,
+    annotatedImagePath: log.annotated_image_path,
+    highestConfidence: log.highest_confidence,
+    detectionCount: Number(log.detection_count ?? 0),
   }))
+}
+
+function resolveEvidenceUrl(path) {
+  const raw = String(path || '').trim()
+  if (!raw) {
+    return ''
+  }
+  if (raw.startsWith('http://') || raw.startsWith('https://')) {
+    return raw
+  }
+  if (raw.startsWith('/camera-intelligence-output/')) {
+    return `${API_BASE_URL}${raw}`
+  }
+  return `${API_BASE_URL}/api/camera/intelligence/view?image_path=${encodeURIComponent(raw)}`
 }
 
 function getPipelineClasses(status) {
@@ -44,6 +63,10 @@ function EventLogsPage() {
   const [sortDirection, setSortDirection] = useState('desc')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [lastRefresh, setLastRefresh] = useState(null)
+  const [generatedReport, setGeneratedReport] = useState(null)
+  const [isGeneratingReport, setIsGeneratingReport] = useState(false)
+  const [reportMessage, setReportMessage] = useState('')
+  const [reportError, setReportError] = useState('')
   const [highlightedEventId, setHighlightedEventId] = useState('')
   const targetEventAppliedRef = useRef(false)
   const eventRowRefs = useRef({})
@@ -176,6 +199,41 @@ function EventLogsPage() {
     return () => window.clearTimeout(timeout)
   }, [filteredLogs, targetEventId])
 
+  const handleGenerateReport = async (eventId) => {
+    setIsGeneratingReport(true)
+    setReportMessage('')
+    setReportError('')
+
+    try {
+      const report = await generateIncidentReport(eventId)
+      setGeneratedReport(report)
+      setReportMessage(
+        `Incident report generated for ${report.event_id || 'latest event'}.`,
+      )
+    } catch (err) {
+      setReportError(err?.message || 'Unable to generate incident report.')
+    } finally {
+      setIsGeneratingReport(false)
+    }
+  }
+
+  const handleDownloadReport = () => {
+    if (!generatedReport) {
+      return
+    }
+
+    const fileBody = JSON.stringify(generatedReport, null, 2)
+    const blob = new Blob([fileBody], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `incident-report-${generatedReport.event_id || 'latest'}.txt`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
   if (isLoading) {
     return (
       <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-6 shadow-[0_0_0_1px_rgba(148,163,184,0.05),0_20px_45px_rgba(2,6,23,0.45)]">
@@ -242,6 +300,29 @@ function EventLogsPage() {
             Pipeline visibility active
           </div>
         </div>
+
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleGenerateReport()}
+            disabled={isGeneratingReport}
+            className="rounded-xl border border-violet-500/40 bg-violet-500/10 px-3 py-2 text-xs text-violet-200 transition hover:bg-violet-500/20 disabled:opacity-60"
+          >
+            {isGeneratingReport ? 'Generating...' : 'Generate Latest Report'}
+          </button>
+          {generatedReport ? (
+            <button
+              type="button"
+              onClick={handleDownloadReport}
+              className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200 transition hover:bg-emerald-500/20"
+            >
+              Download Report
+            </button>
+          ) : null}
+        </div>
+
+        {reportMessage ? <p className="mb-3 text-sm text-emerald-300">{reportMessage}</p> : null}
+        {reportError ? <p className="mb-3 text-sm text-rose-300">{reportError}</p> : null}
 
         <div className="grid gap-3 lg:grid-cols-5">
           <label className="relative block lg:col-span-2">
@@ -325,6 +406,8 @@ function EventLogsPage() {
                 <th className="px-4 py-3">Action Taken</th>
                 <th className="px-4 py-3">Location</th>
                 <th className="px-4 py-3">Pipeline</th>
+                <th className="px-4 py-3">Evidence</th>
+                <th className="px-4 py-3">Report</th>
               </tr>
             </thead>
 
@@ -378,6 +461,42 @@ function EventLogsPage() {
                       {log.pipelineStatus}
                     </span>
                   </td>
+
+                  <td className="px-4 py-3.5">
+                    {resolveEvidenceUrl(log.annotatedImagePath || log.captureReference || log.imageUrl) ? (
+                      <div className="space-y-1">
+                        <a
+                          href={resolveEvidenceUrl(log.annotatedImagePath || log.captureReference || log.imageUrl)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs text-violet-200 hover:text-violet-100"
+                        >
+                          Open evidence
+                        </a>
+                        {log.detectionCount > 0 ? (
+                          <p className="text-[11px] text-slate-400">
+                            detections: {log.detectionCount}
+                            {log.highestConfidence != null
+                              ? ` | conf ${(Number(log.highestConfidence) * 100).toFixed(1)}%`
+                              : ''}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-slate-500">N/A</span>
+                    )}
+                  </td>
+
+                  <td className="px-4 py-3.5">
+                    <button
+                      type="button"
+                      onClick={() => handleGenerateReport(log.id)}
+                      disabled={isGeneratingReport}
+                      className="rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs text-violet-200 transition hover:bg-violet-500/20 disabled:opacity-60"
+                    >
+                      Generate Report
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -390,6 +509,24 @@ function EventLogsPage() {
           </div>
         ) : null}
       </section>
+
+      {generatedReport ? (
+        <section className="rounded-2xl border border-violet-500/30 bg-violet-500/10 p-5 shadow-[0_0_0_1px_rgba(168,85,247,0.15),0_20px_45px_rgba(2,6,23,0.35)]">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-violet-100">Generated Incident Report (JSON)</h2>
+            <button
+              type="button"
+              onClick={handleDownloadReport}
+              className="rounded-lg border border-violet-400/50 bg-violet-400/15 px-2.5 py-1 text-xs text-violet-100 hover:bg-violet-400/25"
+            >
+              Download Text
+            </button>
+          </div>
+          <pre className="max-h-[360px] overflow-auto rounded-xl border border-slate-700 bg-slate-950/70 p-3 text-xs text-slate-200">
+            {JSON.stringify(generatedReport, null, 2)}
+          </pre>
+        </section>
+      ) : null}
     </div>
   )
 }
