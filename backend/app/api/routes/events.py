@@ -532,20 +532,28 @@ def create_event(
     db.commit()
     db.refresh(event)
 
+    telemetry_detection_details = telemetry_payload.get("detection_details")
+    detection_details_json = None
+    if telemetry_detection_details:
+        try:
+            detection_details_json = json.dumps(telemetry_detection_details)
+        except (TypeError, ValueError):
+            detection_details_json = None
+
     telemetry_record = EventTelemetry(
         event_id=event.event_id,
-        device_id=payload.device_id or resolved_device_id,
-        device_name=payload.device_name or source_name,
-        source_type=payload.source_type or source_type,
-        sensor_type=payload.sensor_type,
-        battery_level=payload.battery_level,
-        signal_strength=payload.signal_strength,
-        network_status=payload.network_status,
-        image_url=payload.image_url,
-        capture_reference=payload.capture_reference,
-        annotated_image_path=payload.annotated_image_path,
-        detection_details=(json.dumps(payload.detection_details) if payload.detection_details else None),
-        highest_confidence=payload.highest_confidence,
+        device_id=str(telemetry_payload.get("device_id") or "") or None,
+        device_name=str(telemetry_payload.get("device_name") or "") or None,
+        source_type=str(telemetry_payload.get("source_type") or "") or None,
+        sensor_type=str(telemetry_payload.get("sensor_type") or "") or None,
+        battery_level=telemetry_payload.get("battery_level"),
+        signal_strength=telemetry_payload.get("signal_strength"),
+        network_status=str(telemetry_payload.get("network_status") or "") or None,
+        image_url=str(telemetry_payload.get("image_url") or "") or None,
+        capture_reference=str(telemetry_payload.get("capture_reference") or "") or None,
+        annotated_image_path=str(telemetry_payload.get("annotated_image_path") or "") or None,
+        detection_details=detection_details_json,
+        highest_confidence=telemetry_payload.get("highest_confidence"),
     )
     db.add(telemetry_record)
     db.commit()
@@ -588,15 +596,15 @@ def create_event(
             "action_taken": event.action_taken,
             "location": event.location,
             "pipeline_status": event.pipeline_status,
-            "sensor_type": payload.sensor_type,
-            "battery_level": payload.battery_level,
-            "signal_strength": payload.signal_strength,
-            "network_status": payload.network_status,
-            "image_url": payload.image_url,
-            "capture_reference": payload.capture_reference,
-            "annotated_image_path": payload.annotated_image_path,
-            "detection_details": payload.detection_details,
-            "highest_confidence": payload.highest_confidence,
+            "sensor_type": telemetry_payload.get("sensor_type"),
+            "battery_level": telemetry_payload.get("battery_level"),
+            "signal_strength": telemetry_payload.get("signal_strength"),
+            "network_status": telemetry_payload.get("network_status"),
+            "image_url": telemetry_payload.get("image_url"),
+            "capture_reference": telemetry_payload.get("capture_reference"),
+            "annotated_image_path": telemetry_payload.get("annotated_image_path"),
+            "detection_details": telemetry_payload.get("detection_details"),
+            "highest_confidence": telemetry_payload.get("highest_confidence"),
         },
     }
 

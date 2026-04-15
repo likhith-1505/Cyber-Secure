@@ -1,16 +1,21 @@
-# Home Intrusion Detection
+# Cyber Secure - Home Intrusion Detection
 
-This project is a local smart-home security lab you can run end-to-end.
+Cyber Secure is a full-stack smart-home security simulation platform for demo, testing, and local experimentation.
 
-It gives you:
-- a live React dashboard
-- a FastAPI backend for device events
-- alert generation and notifications
-- trusted-device authentication with API keys
-- optional Elasticsearch/Kibana indexing
-- camera intelligence inference that can forward detections into the same event pipeline
+Repository: https://github.com/likhith-1505/Cyber-Secure
 
-## Stack
+## Features
+
+- Real-time security dashboard with analytics, alerts, logs, and notification center
+- Trusted-device event ingestion with API key validation
+- Plug-and-play IoT onboarding using a registration endpoint
+- Demo Mode Control Center with one-click scenario triggers
+- Camera intelligence inference and infer-and-forward pipeline
+- Network Threat Monitor with suspicious and quarantined device visibility
+- Settings with persistent controls and protected danger-zone actions
+- Optional Elasticsearch/Kibana integration for indexing and monitoring
+
+## Tech Stack
 
 Frontend:
 - React + Vite
@@ -26,7 +31,7 @@ Observability:
 - Elasticsearch
 - Kibana
 
-## Quick Start
+## Run Locally
 
 1. Start backend
 
@@ -41,118 +46,103 @@ python3 -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 2. Start frontend (new terminal)
 
 ```bash
-cd /path/to/HomeIntrusion-Detection
+cd /home/arc/Documents/Important/HomeIntrusion-Detection
 npm install
 npm run dev
 ```
 
-3. Open UI
+3. Open application
 
 - Frontend: http://127.0.0.1:5173
 - Backend health: http://127.0.0.1:8000/health
 
-## Login
+## Demo Login
 
-The UI is protected by a **frontend-only login layer**. Use the demo credentials:
+The UI currently uses a frontend-only demo login:
 
-- **Username:** `Asta`
-- **Password:** `asta15`
+- Username: `Asta`
+- Password: `asta15`
 
-Session persists in browser localStorage. Click **Logout** in the header to clear the session and return to login.
+## Plug-and-Play Device Registration
 
-No backend API changes; credentials are hardcoded in [src/services/auth.js](src/services/auth.js) for demo purposes.
+Register a new device and immediately use returned credentials to post events.
 
-## Device Auth Setup (One-Time)
-
-Run this once to seed trusted devices (or after DB reset):
+### Register device
 
 ```bash
-cd backend
-source .venv/bin/activate
-python3 seed_trusted_devices.py
+curl -X POST "http://127.0.0.1:8000/api/device/register" \
+	-H "Content-Type: application/json" \
+	-d '{
+		"device_name": "Guest Room Sensor",
+		"device_type": "sensor",
+		"sensor_type": "PIR",
+		"room_location": "Guest Room"
+	}'
 ```
 
-Then export keys in the same shell where you run simulation/demo commands:
+Example response:
+
+```json
+{
+	"success": true,
+	"device": {
+		"device_id": "DEV-GUESTROOMSENSOR-001",
+		"device_name": "Guest Room Sensor",
+		"device_type": "sensor",
+		"sensor_type": "PIR",
+		"room_location": "Guest Room",
+		"api_key": "<generated-api-key>",
+		"is_trusted": true,
+		"is_active": true,
+		"created_at": "2026-04-15T10:20:30.000000"
+	}
+}
+```
+
+### Send event with returned credentials
 
 ```bash
-export PIR_API_KEY="<pir-key>"
-export DOOR_API_KEY="<door-key>"
-export CAM_API_KEY="<camera-key>"
-export GATEWAY_API_KEY="<gateway-key>"
+curl -X POST "http://127.0.0.1:8000/api/events" \
+	-H "Content-Type: application/json" \
+	-d '{
+		"device_id": "DEV-GUESTROOMSENSOR-001",
+		"api_key": "<generated-api-key>",
+		"event_type": "motion",
+		"event_data": "Motion detected",
+		"room_location": "Guest Room"
+	}'
 ```
 
-## Demo Scenarios (Clean and Repeatable)
+Newly registered devices are highlighted in the Devices page with `Trusted` and `New` badges, then transition to online status once events arrive.
 
-Use the helper script to avoid noisy continuous traffic:
+## Demo Mode
 
-```bash
-cd backend
-source .venv/bin/activate
+Use Demo Mode Control Center to run guided scenarios for presentations:
 
-./demo_scenarios.sh pir
-./demo_scenarios.sh unauthorized
-./demo_scenarios.sh camera
-```
+- Motion detection events
+- Unauthorized device attempts
+- Camera intelligence forwarding scenarios
+- Live output panel with reset options
 
-Or run all three in order:
+Launch path: Dashboard -> `Launch Demo Mode`.
 
-```bash
-./demo_scenarios.sh all
-```
+## Network Threat Monitoring
 
-What each one does:
-- `pir`: sends one trusted PIR motion event
-- `unauthorized`: sends one rogue/unregistered device event (expected 401)
-- `camera`: runs inference and forwards a person detection event
+The system tracks and surfaces network-oriented security events, including repeated auth failures and quarantined devices.
 
-## Settings Page (Functional)
+Use the Network Threat Monitor page for:
 
-The Settings page now persists real controls:
-- Away Mode
-- Alert Notifications
-- Device Auto-Block
-- Motion Sensitivity
-- Intrusion Sensitivity
-- Theme (Dark, Light, System)
+- Threat counters and latest security event snapshot
+- Suspicious or unknown device list
+- Blocked or quarantined device list
 
-Theme is applied immediately and survives refresh.
-
-## Live Data & Auto-Refresh
-
-All main pages (Devices, Monitoring, Analytics, Integrations) now feature:
-- **Auto-refresh every 12 seconds** when the browser tab is active (pauses when minimized)
-- **Event-sync refresh** that triggers immediately when new security data arrives
-- **Manual refresh button** with animated spinner for on-demand data updates
-- **Notification panel** with scroll position reset on open, ensuring header actions (Mark all as read, Clear all, Close) are always visible
-
-Real-time data flows without requiring hard page refreshes.
-
-## Danger Zone Actions
-
-Settings includes protected destructive actions with confirmation:
-- Clear Alerts
-- Clear Event Logs
-- Clear Notifications
-- Full System Reset / Delete All Data
-
-For safety, each action requires typing `DELETE`.
-
-Full reset clears security runtime data and settings, and attempts to clear indexed Elasticsearch docs. Trusted devices remain preserved so auth setup is not lost.
-
-## Stability & Reliability
-
-Recent improvements:
-- **Notification polling** no longer has race conditions; overlapping requests are prevented
-- **Event Logs sorting** is safe against missing/malformed timestamps
-- **Settings validation** safely handles malformed numeric payloads
-- **Auto-refresh** avoids interval churn via callback stabilization
-- **Demo full-reset** clears both persistent (SQLite) and ephemeral (in-memory security state) data
-- **Configure button** on Integrations page is explicitly marked read-only (demo mode)
-
-## Useful Endpoints
+## Core API Endpoints
 
 - `GET /health`
+- `POST /api/device/register`
+- `GET /api/devices`
 - `POST /api/events`
+- `POST /api/events/simulate`
 - `GET /api/dashboard`
 - `GET /api/alerts`
 - `GET /api/logs`
@@ -165,11 +155,12 @@ Recent improvements:
 - `POST /api/settings/danger/full-reset`
 - `POST /api/camera/intelligence/infer`
 - `POST /api/camera/intelligence/infer-and-forward`
+- `GET /api/network-threats`
 
 ## Notes
 
-- Primary local DB: `backend/cyber_secure.db`
-- YOLO weights are downloaded locally as needed (`backend/yolov8n.pt`)
-- If backend code changes, restart uvicorn to pick up new routes/models
+- Local DB: `backend/cyber_secure.db`
+- YOLO model weights are downloaded on demand (for camera intelligence)
+- Restart backend after route/model changes
 
 

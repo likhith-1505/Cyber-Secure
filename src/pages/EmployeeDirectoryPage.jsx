@@ -272,7 +272,14 @@ function EmployeeDirectoryPage() {
                   <div className="mb-2 flex items-center gap-3">
                     <div className="h-12 w-12 overflow-hidden rounded-lg border border-slate-700 bg-slate-900">
                       {resolvePhotoUrl(employee.reference_photo) ? (
-                        <img src={resolvePhotoUrl(employee.reference_photo)} alt={employee.full_name} className="h-full w-full object-cover" />
+                        <img
+                          src={resolvePhotoUrl(employee.reference_photo)}
+                          alt={employee.full_name}
+                          onError={(event) => {
+                            event.currentTarget.style.display = 'none'
+                          }}
+                          className="h-full w-full object-cover"
+                        />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center text-xs text-slate-500">N/A</div>
                       )}
@@ -318,7 +325,14 @@ function EmployeeDirectoryPage() {
                     <td className="py-2">
                       <div className="h-10 w-10 overflow-hidden rounded-md border border-slate-700 bg-slate-900">
                         {resolvePhotoUrl(employee.reference_photo) ? (
-                          <img src={resolvePhotoUrl(employee.reference_photo)} alt={employee.full_name} className="h-full w-full object-cover" />
+                          <img
+                            src={resolvePhotoUrl(employee.reference_photo)}
+                            alt={employee.full_name}
+                            onError={(event) => {
+                              event.currentTarget.style.display = 'none'
+                            }}
+                            className="h-full w-full object-cover"
+                          />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center text-[10px] text-slate-500">N/A</div>
                         )}

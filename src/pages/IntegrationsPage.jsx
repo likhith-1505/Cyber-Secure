@@ -228,14 +228,15 @@ function IntegrationsPage() {
                 className="inline-flex items-center gap-2 rounded-xl border border-violet-500/35 bg-violet-500/10 px-3 py-2 text-xs text-violet-200 transition hover:bg-violet-500/20"
               >
                 <Radar size={14} />
-                Open Kibana
+                Open Kibana (Configured)
               </a>
             ) : null}
           </div>
         </div>
 
         {elasticInfo ? (
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <>
+          <div className="mt-4 grid gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5">
               <p className="text-xs text-slate-400">Elasticsearch Index</p>
               <p className="mt-1 text-sm font-medium text-slate-100">
@@ -256,7 +257,18 @@ function IntegrationsPage() {
                 {elasticInfo.index_exists ? 'Pipeline Active' : 'Waiting for Index'}
               </p>
             </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5">
+              <p className="text-xs text-slate-400">Kibana API Status</p>
+              <p className="mt-1 text-sm font-medium text-slate-100">
+                {elasticInfo.kibana_status || 'disconnected'}
+              </p>
+            </div>
           </div>
+          <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+            Kibana URL configuration only means the integration is configured. Use Kibana API Status to confirm runtime reachability.
+          </p>
+          </>
         ) : null}
       </section>
 

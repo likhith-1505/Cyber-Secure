@@ -1,6 +1,9 @@
 from datetime import datetime, timezone
+from secrets import token_urlsafe
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -14,6 +17,77 @@ from app.services.device_health import (
 from app.services import check_elasticsearch_health, get_pipeline_info
 
 router = APIRouter()
+
+
+class DeviceRegisterRequest(BaseModel):
+    device_name: str = Field(..., min_length=2, max_length=120)
+    device_type: str = Field(..., min_length=2, max_length=64)
+    sensor_type: str = Field(..., min_length=2, max_length=64)
+    room_location: str = Field(..., min_length=2, max_length=120)
+
+
+def _generate_device_id() -> str:
+    return f"PLUG-{uuid4().hex[:10].upper()}"
+
+
+def _generate_api_key() -> str:
+    # 43-char URL-safe key is compatible with existing API key constraints.
+    return token_urlsafe(32)
+
+
+@router.post("/device/register")
+def register_device(payload: DeviceRegisterRequest, db: Session = Depends(get_db)) -> dict[str, object]:
+    normalized_name = payload.device_name.strip()
+
+    existing_name = db.query(Device).filter(Device.name == normalized_name).first()
+    if existing_name is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Device name already registered: {normalized_name}",
+        )
+
+    device_id = _generate_device_id()
+    while db.query(Device).filter(Device.device_id == device_id).first() is not None:
+        device_id = _generate_device_id()
+
+    api_key = _generate_api_key()
+    while db.query(Device).filter(Device.api_key == api_key).first() is not None:
+        api_key = _generate_api_key()
+
+    # Start as offline until first heartbeat event is received through /api/events.
+    device = Device(
+        device_id=device_id,
+        name=normalized_name,
+        type=payload.device_type.strip(),
+        location=payload.room_location.strip(),
+        status="Offline",
+        last_seen="1970-01-01T00:00:00+00:00",
+        security_state="Secure",
+        telemetry_state="Pending",
+        battery=None,
+        signal=100,
+        health=95,
+        api_key=api_key,
+        is_trusted=True,
+        is_active=True,
+    )
+
+    db.add(device)
+    db.commit()
+
+    return {
+        "status": "success",
+        "message": "Device registered successfully",
+        "data": {
+            "device_id": device_id,
+            "api_key": api_key,
+            "device_name": normalized_name,
+            "device_type": payload.device_type.strip(),
+            "sensor_type": payload.sensor_type.strip(),
+            "room_location": payload.room_location.strip(),
+            "trusted": True,
+        },
+    }
 
 
 def _to_utc(value: datetime | None) -> datetime | None:
@@ -135,6 +209,9 @@ def get_devices(db: Session = Depends(get_db)) -> dict[str, object]:
             "battery": device.battery,
             "signal": device.signal,
             "health": device.health,
+            "is_trusted": bool(device.is_trusted),
+            "is_active": bool(device.is_active),
+            "created_at": _to_utc(device.created_at),
             "events": [],
             "alerts": [],
         }
@@ -162,6 +239,9 @@ def get_devices(db: Session = Depends(get_db)) -> dict[str, object]:
                 "battery": None,
                 "signal": None,
                 "health": None,
+                "is_trusted": False,
+                "is_active": True,
+                "created_at": None,
                 "events": [],
                 "alerts": [],
             }
@@ -196,6 +276,9 @@ def get_devices(db: Session = Depends(get_db)) -> dict[str, object]:
                 "battery": None,
                 "signal": None,
                 "health": None,
+                "is_trusted": False,
+                "is_active": True,
+                "created_at": None,
                 "events": [],
                 "alerts": [],
             }
@@ -280,6 +363,13 @@ def get_devices(db: Session = Depends(get_db)) -> dict[str, object]:
                 "battery": entry.get("battery"),
                 "signal": entry.get("signal"),
                 "health": entry.get("health"),
+                "is_trusted": bool(entry.get("is_trusted", False)),
+                "is_active": bool(entry.get("is_active", True)),
+                "created_at": (
+                    entry.get("created_at").isoformat(timespec="seconds")
+                    if isinstance(entry.get("created_at"), datetime)
+                    else None
+                ),
             }
         )
 

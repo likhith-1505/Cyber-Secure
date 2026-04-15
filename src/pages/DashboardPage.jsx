@@ -421,7 +421,7 @@ function DashboardPage() {
             title="Open Demo Mode in a new tab"
           >
             <SquareArrowOutUpRight size={14} />
-            Demo Mode
+            Launch Demo Mode
           </button>
           <button
             type="button"

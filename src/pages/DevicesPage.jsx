@@ -7,6 +7,7 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh'
 
 const DEVICE_ONLINE_WINDOW_MS = 30 * 1000
 const DEVICE_UNSTABLE_WINDOW_MS = 90 * 1000
+const DEVICE_NEW_WINDOW_MS = 30 * 60 * 1000
 
 function deriveDeviceStatus(device) {
   const backendStatus = String(device.health_status || device.status || '').toLowerCase()
@@ -56,6 +57,14 @@ function normalizeDevices(data) {
     totalEvents: Number(device.total_events || 0),
     totalAlerts: Number(device.total_alerts || 0),
     latestSeveritySeen: device.latest_severity_seen || 'Unknown',
+    isTrusted: Boolean(device.is_trusted),
+    isActive: Boolean(device.is_active ?? true),
+    createdAt: device.created_at ? new Date(device.created_at) : null,
+    isNewlyRegistered:
+      Number(device.total_events || 0) === 0 &&
+      Boolean(device.created_at) &&
+      !Number.isNaN(new Date(device.created_at).getTime()) &&
+      Date.now() - new Date(device.created_at).getTime() <= DEVICE_NEW_WINDOW_MS,
   }))
 }
 
@@ -357,7 +366,19 @@ function DevicesPage() {
                         </span>
                         <div>
                           <p className="font-medium text-slate-100">{device.name}</p>
-                          <p className="text-xs text-slate-400">{device.id}</p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="text-xs text-slate-400">{device.id}</p>
+                            {device.isTrusted ? (
+                              <span className="rounded-full border border-violet-500/35 bg-violet-500/10 px-1.5 py-0.5 text-[10px] text-violet-200">
+                                Trusted
+                              </span>
+                            ) : null}
+                            {device.isNewlyRegistered ? (
+                              <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-200">
+                                New
+                              </span>
+                            ) : null}
+                          </div>
                         </div>
                       </div>
                     </td>

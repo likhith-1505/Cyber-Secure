@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertOctagon, Clock, Database, Lock, Radar, RefreshCw, Search, ShieldAlert, Video } from 'lucide-react'
-import { fetchAlerts, subscribeSecurityDataChanged, updateAlertStatus } from '../services/api'
+import { fetchAlerts, notifySecurityDataChanged, subscribeSecurityDataChanged, updateAlertStatus } from '../services/api'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { getAlertSeverityBadgeClasses, getAlertStatusBadgeClasses } from '../utils/alertStyles'
 import { formatToIST } from '../utils/timeFormat'
@@ -123,6 +123,7 @@ function AlertsPage() {
   }
 
   const saveAlertStatus = async (alert) => {
+    const previous = alerts.find((item) => item.id === alert.id)
     setSavingAlertId(alert.id)
     setStatusMessage('')
     setStatusError('')
@@ -130,11 +131,17 @@ function AlertsPage() {
     try {
       await updateAlertStatus(alert.id, alert.status)
       setStatusMessage(`Alert ${alert.id} updated to ${alert.status}.`)
+      notifySecurityDataChanged()
       window.dispatchEvent(new CustomEvent('security-event-created'))
-      loadAlerts()
     } catch {
+      if (previous) {
+        setAlerts((currentAlerts) =>
+          currentAlerts.map((item) =>
+            item.id === previous.id ? { ...item, status: previous.status } : item,
+          ),
+        )
+      }
       setStatusError(`Unable to update alert ${alert.id}. Please try again.`)
-      loadAlerts()
     } finally {
       setSavingAlertId('')
     }
